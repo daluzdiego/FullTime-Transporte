@@ -64,6 +64,8 @@ function obterCentroOperacoesFullTime(token) {
   const currentOps=ops.filter(o=>String(o.STATUS||'').toUpperCase()!=='CANCELADA').map(o=>{
     const id=String(o.ID||'');
     const related=parts.filter(p=>String(p.OPERACAO_ID||'')===id && ['ATIVO','SAIU','EM_VIAGEM','ACEITA'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
+    const hasUnresolvedParticipation=parts.some(p=>String(p.OPERACAO_ID||'')===id && ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
+    const canSuggestClosure=['ABERTA','EM_ANDAMENTO'].includes(String(o.STATUS||'').toUpperCase())&&!hasUnresolvedParticipation;
     const operationMoves=moves.filter(m=>String(m.OPERACAO_ID||'')===id);
     const moved=operationMoves.reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0);
     const planned=FT_CENTRO_num_(o.VOLUME_TOTAL_TONELADAS);
@@ -89,7 +91,7 @@ function obterCentroOperacoesFullTime(token) {
       const destPlanned=FT_CENTRO_num_(d.VOLUME_PREVISTO_TONELADAS);
       return {id:destId,ordem:FT_CENTRO_num_(d.ORDEM_ENTREGA),cliente:String(d.CLIENTE_DESTINO||''),local:String(d.LOCAL_ENTREGA||''),cidadeUf:String(d.CIDADE_UF||''),previsto:destPlanned,carregado:delivered,falta:Math.max(0,destPlanned-delivered),excedente:Math.max(0,delivered-destPlanned),percentual:destPlanned>0?Math.min(100,delivered/destPlanned*100):0,status:String(d.STATUS||'')};
     });
-    return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status:String(o.STATUS||''),data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,saldo:remaining,excedente:overrun,percentualCarregado:progress.percentual,viagensPrevistas:FT_CENTRO_num_(o.TOTAL_VIAGENS_PREVISTAS),viagensRealizadas:trips,conjuntos:related.map(p=>{
+    return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status:String(o.STATUS||''),data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,saldo:remaining,excedente:overrun,percentualCarregado:progress.percentual,viagensPrevistas:FT_CENTRO_num_(o.TOTAL_VIAGENS_PREVISTAS),viagensRealizadas:trips,sugestaoConclusao:canSuggestClosure?{participacoesResolvidas:true,viagensVariaveis:true}:null,conjuntos:related.map(p=>{
       const sid=String(p.CONJUNTO_ID||''),s=sBy[sid]||{},did=String(s.MOTORISTA_ID||p.MOTORISTA_ID||''),h=hBy[String(s.CAVALO_ID||'')]||{},t1=tBy[String(s.CARRETA_MEIO_ID||'')]||{},t2=tBy[String(s.CARRETA_FINAL_ID||'')]||{};
       const trailerTare=FT_CENTRO_num_(t1.TARA_TONELADAS)+FT_CENTRO_num_(t2.TARA_TONELADAS);
       const trailerCap=FT_CENTRO_num_(t1.CAPACIDADE_CARGA_TONELADAS)+FT_CENTRO_num_(t2.CAPACIDADE_CARGA_TONELADAS);
