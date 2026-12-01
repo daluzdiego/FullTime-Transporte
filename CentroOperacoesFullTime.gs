@@ -156,7 +156,7 @@ function iniciarOperacaoFullTime(token, operacaoId) {
   } finally { lock.releaseLock(); }
 }
 
-/** Encerramento administrativo: exige viagens previstas cumpridas e nenhuma participação pendente/ativa. */
+/** Encerramento administrativo: exige resolução das participações; a previsão de viagens é referência, não bloqueio. */
 function confirmarConclusaoOperacaoFullTime(token, operacaoId, justificativa) {
   const session = obterSessao_(token); exigirAdmin_(session);
   operacaoId = String(operacaoId || '').trim();
@@ -181,10 +181,12 @@ function confirmarConclusaoOperacaoFullTime(token, operacaoId, justificativa) {
     const center = obterCentroOperacoesFullTime(token);
     const op = (center.operacoes||[]).find(o=>String(o.id)===operacaoId);
     if(!op) throw new Error('Não foi possível conferir os indicadores da operação.');
-    if(op.viagensRealizadas < op.viagensPrevistas) throw new Error('Viagens realizadas ('+op.viagensRealizadas+') abaixo das previstas ('+op.viagensPrevistas+'). Confira as movimentações antes do encerramento.');
+    // A previsão é estimativa operacional. A operação pode terminar com mais ou menos viagens,
+    // desde que as participações estejam resolvidas e o administrador informe a justificativa.
     sh.getRange(row,map.STATUS+1).setValue('CONCLUIDA');
     if(map.CONCLUIDA_EM!==undefined) sh.getRange(row,map.CONCLUIDA_EM+1).setValue(new Date());
-    if(typeof auditar_==='function') auditar_(session,'ENCERRAR_OPERACAO','OPERACAO',operacaoId,justificativa+' | carregado='+op.toneladasMovimentadas+' t | saldo residual='+op.saldo+' t');
-    return {ok:true,message:'Operação encerrada. O volume carregado e eventual saldo residual permanecem registrados.'};
+    const variacaoViagens=op.viagensRealizadas-op.viagensPrevistas;
+    if(typeof auditar_==='function') auditar_(session,'ENCERRAR_OPERACAO','OPERACAO',operacaoId,justificativa+' | viagens previstas='+op.viagensPrevistas+' | viagens realizadas='+op.viagensRealizadas+' | variação='+variacaoViagens+' | carregado='+op.toneladasMovimentadas+' t | saldo residual='+op.saldo+' t');
+    return {ok:true,viagensPrevistas:op.viagensPrevistas,viagensRealizadas:op.viagensRealizadas,variacaoViagens:variacaoViagens,message:'Operação encerrada. A diferença entre viagens previstas e realizadas foi preservada no histórico, sem bloquear o encerramento.'};
   } finally { lock.releaseLock(); }
 }
