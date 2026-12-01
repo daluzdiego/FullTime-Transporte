@@ -358,6 +358,7 @@ function confirmarTicketCarregamentoFullTime(token,reciboId){
     if(!['ABERTA','EM_ANDAMENTO'].includes(String(op.values[ftMvpCol_(om,'STATUS')]).toUpperCase()))throw new Error('Operação não está aberta para contabilização.');
     part=ftMvpReadRows_(parts).find(function(x){return String(x.values[ftMvpCol_(pm,'ID')])===partId&&String(x.values[ftMvpCol_(pm,'OPERACAO_ID')])===opId;});
     if(!part)throw new Error('Participação vinculada ao ticket não encontrada.');
+    setId=String(part.values[ftMvpCol_(pm,'CONJUNTO_ID')]||'');
     destination=ftMvpReadRows_(dest).find(function(x){return String(x.values[ftMvpCol_(dm,'ID')])===destId&&String(x.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
     if(!destination)throw new Error('Destino do ticket não pertence à operação.');
     opBalance=ftMvpNum_(op.values[ftMvpCol_(om,'SALDO_TONELADAS')]);
@@ -430,6 +431,10 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     }
     if(pendingLoads.length!==1)throw new Error(pendingLoads.length?'Há mais de um carregamento pendente para esta participação e destino. Solicite conferência administrativa.':'O carregamento já foi encerrado ou não está mais pendente. Atualize a tela antes de confirmar a descarga.');
     load=pendingLoads[0];
+    loadAi=load.meta.iaDados||{};
+    loadPlateText=String(loadAi.placa_veiculo||'').toUpperCase();
+    loadPlates=extractPlates(loadPlateText);
+    if(loadPlates.length&&unloadPlates.length&&!loadPlates.some(function(plate){return unloadPlates.indexOf(plate)>=0;}))throw new Error('A placa do ticket de descarga não corresponde ao carregamento pendente. Confira o documento antes de validar a viagem.');
     move=ftMvpReadRows_(moveSh).find(function(x){return String(x.values[ftMvpCol_(mm,'ID')])===String(load.meta.movimentacaoId);});
     if(!move)throw new Error('Movimentação de carregamento não encontrada. Não validei a viagem.');
     moveSh.getRange(move.row,ftMvpCol_(mm,'VIAGEM_CONCLUIDA')+1).setValue('SIM');
