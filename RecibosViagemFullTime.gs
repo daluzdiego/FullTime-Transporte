@@ -111,6 +111,11 @@ function listarRecibosViagemFullTime(token,operacaoId){
  * Não altera planilha, Drive, status ou metadados.
  * Executar: auditarRecibosOperacaoFullTime('3ab9cdda-7743-4bdb-a3b9-4618479e6681')
  */
+/** Atalho de execução para a auditoria controlada da operação TORRES. */
+function testarAuditoriaRecibosTorresFullTime() {
+  return auditarRecibosOperacaoFullTime('3ab9cdda-7743-4bdb-a3b9-4618479e6681');
+}
+
 function auditarRecibosOperacaoFullTime(operacaoId) {
   operacaoId = String(operacaoId || '').trim();
   if (!operacaoId) throw new Error('Informe o ID da operação.');
