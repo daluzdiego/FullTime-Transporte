@@ -232,7 +232,58 @@
     .sol-dest-row .form-grid{gap:10px}
     .manual-destination-row{border:1px solid #dbe5f0;border-radius:10px;padding:12px;margin:10px 0;background:#fbfdff}
     .receipt-preview{max-width:220px;max-height:180px;object-fit:contain;border:1px solid #dbe5f0;border-radius:8px;margin-top:8px}
-</style>
+
+    /* Correções de contenção e leitura — Operações */
+    #appView .ops-list-panel,
+    #appView .ops-list-panel .panel-body,
+    #appView .ops-table-wrap { min-width:0; max-width:100%; }
+    #appView .ops-table-wrap { display:block; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; }
+    #appView .ops-table { width:max-content; min-width:1450px; table-layout:auto; }
+    #appView .ops-table th,
+    #appView .ops-table td { vertical-align:middle; }
+    #appView .ops-table td.ops-route-cell {
+      white-space:normal; min-width:220px; max-width:320px;
+      overflow-wrap:anywhere; word-break:normal; line-height:1.45;
+    }
+    #appView .ops-route-cell .ops-route-arrow { white-space:nowrap; }
+    #appView .ops-name-button { min-width:0; max-width:220px; }
+    #appView .ops-name-button strong { white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
+    #appView .ops-details-row>td { white-space:normal; min-width:0; }
+    #appView .ops-detail-shell,
+    #appView .ops-tab-panel,
+    #appView .ops-detail-grid,
+    #appView .ops-info-card { min-width:0; max-width:100%; }
+    #appView .ops-info-line {
+      display:grid; grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);
+      align-items:start; gap:4px 10px; min-width:0;
+    }
+    #appView .ops-info-line span,
+    #appView .ops-info-line strong {
+      min-width:0; max-width:100%; white-space:normal;
+      overflow-wrap:anywhere; word-break:normal; line-height:1.45;
+    }
+    #appView .ops-info-line strong { text-align:right; }
+    #appView .ops-info-note,
+    #appView .ops-wide-card p,
+    #appView .ops-empty-state p { overflow-wrap:anywhere; word-break:normal; }
+    #appView .ops-detail-heading>div:first-child { min-width:0; flex-wrap:wrap; }
+    #appView .ops-detail-actions { min-width:0; }
+    #appView .ops-detail-tabs { min-width:0; max-width:100%; scrollbar-width:thin; }
+    #appView .ops-detail-tabs button { flex:0 0 auto; }
+    #appView .ops-tab-panel .table-wrap { min-width:0; max-width:100%; overflow-x:auto; }
+    #appView .ops-inner-table { width:100%; }
+    @media(max-width:1200px) {
+      #appView .ops-detail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media(max-width:700px) {
+      #appView .ops-detail-grid { grid-template-columns:minmax(0,1fr); }
+      #appView .ops-info-line { grid-template-columns:minmax(0,1fr); gap:2px; }
+      #appView .ops-info-line strong { text-align:left; }
+      #appView .ops-detail-actions .btn { min-width:0; white-space:normal; }
+      #appView .ops-table { min-width:1350px; }
+    }
+
+  </style>
 </head>
 <body>
   <section id="loginView">
