@@ -82,34 +82,39 @@ function ftRegistrarReciboViagemCore_(token,data){
     var pStatus=String(part[pm.STATUS_PARTICIPACAO]||'').toUpperCase();
     if(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].indexOf(pStatus)<0)throw new Error('O motorista precisa ter aceitado a convocação para anexar comprovantes.');
     if(!isAdmin&&String(part[pm.MOTORISTA_ID]||'')!==motoristaId)throw new Error('Você só pode enviar comprovantes da sua própria participação.');
-    var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID'),destId='';
+    var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID'),destId='',linkedLoadId='';
     if(!dbId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
-    if(!isAdmin){
-      var allocation=SpreadsheetApp.openById(dbId).getSheetByName('ALOCACAO_DESTINOS');
+    var registry=SpreadsheetApp.openById(dbId),ticketSheet=ftTicketSheet_(),ticketMap=ftTicketMap_(ticketSheet);
+    if(type==='DESCARGA'){
+      // Descarga sempre herda o destino do carregamento pendente, nunca o destino ativo mais recente.
+      var linkedLoad=ftTicketResolvePendingLoadForUnload_(ticketSheet,ticketMap,opId,partId,data.carregamentoId,data.destinoId);
+      linkedLoadId=linkedLoad.id;destId=linkedLoad.destinoId;
+    }else if(!isAdmin){
+      var allocation=registry.getSheetByName('ALOCACAO_DESTINOS');
       if(!allocation||allocation.getLastRow()<2)throw new Error('Seu destino ainda não foi distribuído nesta operação. Solicite ao administrador que conclua a distribuição.');
       var am=ftTicketMap_(allocation),aRows=allocation.getDataRange().getValues().slice(1);
       var active=aRows.filter(function(r){return String(r[am.PARTICIPACAO_ID]||'')===partId&&String(r[am.OPERACAO_ID]||'')===opId&&String(r[am.MOTORISTA_ID]||'')===motoristaId&&String(r[am.STATUS]||'').toUpperCase()==='ATIVA';});
       if(active.length!==1)throw new Error(active.length?'Há mais de um destino ativo vinculado à sua participação. Solicite revisão ao administrador.':'Seu destino ainda não foi distribuído nesta operação.');
       destId=String(active[0][am.DESTINO_ID]||'').trim();
     }else{destId=String(data.destinoId||'').trim();if(!destId)throw new Error('O administrador deve informar o destino.');}
-    var destSh=SpreadsheetApp.openById(dbId).getSheetByName('DESTINOS_OPERACAO');
+    var destSh=registry.getSheetByName('DESTINOS_OPERACAO');
     if(!destSh)throw new Error('A guia DESTINOS_OPERACAO não está preparada.');
     var dm=ftTicketMap_(destSh),dr=destSh.getDataRange().getValues();
     var dest=dr.slice(1).find(function(r){return String(r[dm.ID]||'')===destId&&String(r[dm.OPERACAO_ID]||'')===opId;});
     if(!dest)throw new Error('O destino associado à participação não pertence a esta operação.');
     var bytes=Utilities.base64Decode(base64),blob=Utilities.newBlob(bytes,mime,name),folder=ftTicketFolder_(),file=folder.createFile(blob);
     var sh=ftTicketSheet_(),map=ftTicketMap_(sh),now=new Date(),id=Utilities.getUuid(),row=new Array(sh.getLastColumn()).fill('');
-    var values={ID:id,RECEBIDO_EM:now,WHATSAPP_MESSAGE_ID:'',REMETENTE:isAdmin?'PAINEL_ADMIN':'PORTAL_MOTORISTA',MOTORISTA_ID:part[pm.MOTORISTA_ID],OPERACAO_ID:opId,TIPO_RECIBO:type,MEDIA_ID:'',DRIVE_FILE_ID:file.getId(),DRIVE_URL:file.getUrl(),NOME_ARQUIVO:file.getName(),MIME_TYPE:mime,STATUS:'AGUARDANDO_ANALISE_IA',DESTINO_ID:destId,PARTICIPACAO_ID:partId,OBSERVACOES:note,RETENCAO_ATE:'',METADADOS:JSON.stringify({origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),iaStatus:'AGUARDANDO'})};
+    var values={ID:id,RECEBIDO_EM:now,WHATSAPP_MESSAGE_ID:'',REMETENTE:isAdmin?'PAINEL_ADMIN':'PORTAL_MOTORISTA',MOTORISTA_ID:part[pm.MOTORISTA_ID],OPERACAO_ID:opId,TIPO_RECIBO:type,MEDIA_ID:'',DRIVE_FILE_ID:file.getId(),DRIVE_URL:file.getUrl(),NOME_ARQUIVO:file.getName(),MIME_TYPE:mime,STATUS:'AGUARDANDO_ANALISE_IA',DESTINO_ID:destId,PARTICIPACAO_ID:partId,OBSERVACOES:note,RETENCAO_ATE:'',METADADOS:JSON.stringify({origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),carregamentoVinculadoId:linkedLoadId||'',iaStatus:'AGUARDANDO'})};
     Object.keys(values).forEach(function(k){if(map[k]!==undefined)row[map[k]]=values[k];});sh.appendRow(row);var rowNumber=sh.getLastRow();
     var ai={status:'PENDENTE',mensagem:'A foto foi salva. Configure FT_GEMINI_API_KEY nas propriedades do projeto para ativar a leitura automática.'};
     try{
       ai=FT_analisarReciboComIA_(bytes,mime);
-      var meta={origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),iaStatus:ai.status,iaDados:ai.dados||null,iaErro:ai.erro||''};
+      var meta={origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),carregamentoVinculadoId:linkedLoadId||'',iaStatus:ai.status,iaDados:ai.dados||null,iaErro:ai.erro||''};
       if(map.METADADOS!==undefined)sh.getRange(rowNumber,map.METADADOS+1).setValue(JSON.stringify(meta));
       if(map.STATUS!==undefined)sh.getRange(rowNumber,map.STATUS+1).setValue(ai.status==='ANALISADO'?'AGUARDANDO_CONFERENCIA':'AGUARDANDO_ANALISE_IA');
     }catch(aiError){
       ai={status:'ERRO',mensagem:'A foto foi armazenada, mas a análise por IA falhou: '+String(aiError&&aiError.message||aiError)};
-      if(map.METADADOS!==undefined)sh.getRange(rowNumber,map.METADADOS+1).setValue(JSON.stringify({origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),iaStatus:'ERRO',iaErro:ai.mensagem}));
+      if(map.METADADOS!==undefined)sh.getRange(rowNumber,map.METADADOS+1).setValue(JSON.stringify({origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),carregamentoVinculadoId:linkedLoadId||'',iaStatus:'ERRO',iaErro:ai.mensagem}));
     }
     if(typeof auditar_==='function')auditar_(session,'RECIBO_VIAGEM_ANEXADO','OPERACAO',opId,'Comprovante '+id+'; tipo='+type+'; destino automático='+destId+'; participação='+partId+'; IA='+ai.status);
     return {ok:true,id:id,url:file.getUrl(),nome:file.getName(),status:'AGUARDANDO_CONFERENCIA',analiseIA:ai,message:ai.status==='ANALISADO'?'Comprovante recebido e analisado pela IA. Confira os dados extraídos.':'Foto armazenada e vinculada ao seu destino. '+(ai.mensagem||'')};
@@ -287,6 +292,32 @@ function listarDestinosPortalMotoristaFullTime(token,operacaoId,participacaoId){
 function ftTicketJsonMeta_(row,map){
   try{return JSON.parse(String(row[map.METADADOS]||'{}'));}catch(e){return {};}
 }
+function ftTicketPendingLoadsForParticipation_(sh,map,opId,partId){
+  var required=['ID','OPERACAO_ID','TIPO_RECIBO','PARTICIPACAO_ID','DESTINO_ID','METADADOS'];
+  var missing=required.filter(function(k){return map[k]===undefined;});
+  if(missing.length)throw new Error('A guia TICKETS não possui cabeçalhos obrigatórios para vincular descarga: '+missing.join(', ')+'.');
+  if(sh.getLastRow()<2)return [];
+  return sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).getValues().map(function(r,i){
+    var meta=ftTicketJsonMeta_(r,map);
+    return {row:r,rowNumber:i+2,meta:meta,id:String(r[map.ID]||''),destinoId:String(r[map.DESTINO_ID]||'')};
+  }).filter(function(x){
+    return String(x.row[map.OPERACAO_ID]||'')===String(opId)&&
+      String(x.row[map.PARTICIPACAO_ID]||'')===String(partId)&&
+      String(x.row[map.TIPO_RECIBO]||'').toUpperCase()==='CARREGAMENTO'&&
+      x.meta.contabilizacaoPeso==='CONFIRMADA'&&x.meta.statusFluxo==='AGUARDANDO_TICKET_DESCARGA';
+  });
+}
+function ftTicketResolvePendingLoadForUnload_(sh,map,opId,partId,loadId,destinoId){
+  var pending=ftTicketPendingLoadsForParticipation_(sh,map,opId,partId);
+  var id=String(loadId||'').trim(),dest=String(destinoId||'').trim();
+  if(id)pending=pending.filter(function(x){return x.id===id;});
+  if(dest)pending=pending.filter(function(x){return x.destinoId===dest;});
+  if(pending.length!==1){
+    if(!pending.length)throw new Error('Não existe carregamento contabilizado aguardando descarga para esta participação. A descarga precisa ser vinculada ao carregamento original.');
+    throw new Error('Há mais de um carregamento pendente para esta participação. Informe qual carregamento está sendo descarregado antes de enviar o ticket.');
+  }
+  return pending[0];
+}
 function ftTicketSaveMeta_(sh,rowNumber,map,meta){
   if(map.METADADOS!==undefined)sh.getRange(rowNumber,map.METADADOS+1).setValue(JSON.stringify(meta));
 }
@@ -394,13 +425,10 @@ function confirmarTicketDescargaFullTime(token,reciboId){
   if((ai.precisa_complemento===true||Number(ai.confianca_geral||0)<0.8)&&meta.complementoConfirmado!==true)throw new Error('A leitura possui campos duvidosos. Salve o complemento e confira o ticket antes de confirmar.');
   var number=ftTicketNumber_(ai);
   var opId=String(row[map.OPERACAO_ID]||''),partId=String(row[map.PARTICIPACAO_ID]||''),destId=String(row[map.DESTINO_ID]||'');
-  var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID'),ss=SpreadsheetApp.openById(dbId),tickets=sh.getDataRange().getValues();
-  var load=null;
-  for(var i=tickets.length-1;i>0;i--){
-    var candidate=tickets[i],cm=ftTicketJsonMeta_(candidate,map);
-    if(String(candidate[map.OPERACAO_ID]||'')===opId&&String(candidate[map.PARTICIPACAO_ID]||'')===partId&&String(candidate[map.DESTINO_ID]||'')===destId&&String(candidate[map.TIPO_RECIBO]||'').toUpperCase()==='CARREGAMENTO'&&cm.contabilizacaoPeso==='CONFIRMADA'&&cm.statusFluxo==='AGUARDANDO_TICKET_DESCARGA'){load={row:candidate,rowNumber:i+1,meta:cm};break;}
-  }
-  if(!load)throw new Error('Não existe carregamento contabilizado aguardando descarga para esta operação e destino. Envie primeiro o ticket de carregamento.');
+  var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID'),ss=SpreadsheetApp.openById(dbId);
+  var linkedLoadId=String(meta.carregamentoVinculadoId||'');
+  var load=ftTicketResolvePendingLoadForUnload_(sh,map,opId,partId,linkedLoadId,destId);
+  if(String(load.destinoId)!==destId)throw new Error('O destino deste ticket de descarga não corresponde ao carregamento original.');
   var loadAi=load.meta.iaDados||{};
   var loadPlateText=String(loadAi.placa_veiculo||'').toUpperCase();
   var unloadPlateText=String(ai.placa_veiculo||'').toUpperCase();
@@ -424,13 +452,8 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     if(freshMeta.viagemValidada==='SIM')return {ok:true,jaValidada:true,message:'Viagem já validada.'};
     ftTicketCheckUniqueNumber_(map,number,reciboId);
     // Confere novamente o carregamento pendente sob o mesmo lock da validação.
-    var freshTickets=sh.getDataRange().getValues(),pendingLoads=[];
-    for(var j=freshTickets.length-1;j>0;j--){
-      var candidateLoad=freshTickets[j],candidateMeta=ftTicketJsonMeta_(candidateLoad,map);
-      if(String(candidateLoad[map.OPERACAO_ID]||'')===opId&&String(candidateLoad[map.PARTICIPACAO_ID]||'')===partId&&String(candidateLoad[map.DESTINO_ID]||'')===destId&&String(candidateLoad[map.TIPO_RECIBO]||'').toUpperCase()==='CARREGAMENTO'&&candidateMeta.contabilizacaoPeso==='CONFIRMADA'&&candidateMeta.statusFluxo==='AGUARDANDO_TICKET_DESCARGA')pendingLoads.push({row:candidateLoad,rowNumber:j+1,meta:candidateMeta});
-    }
-    if(pendingLoads.length!==1)throw new Error(pendingLoads.length?'Há mais de um carregamento pendente para esta participação e destino. Solicite conferência administrativa.':'O carregamento já foi encerrado ou não está mais pendente. Atualize a tela antes de confirmar a descarga.');
-    load=pendingLoads[0];
+    // Revalida o vínculo exato do carregamento dentro do lock, mesmo após redistribuição de destino.
+    load=ftTicketResolvePendingLoadForUnload_(sh,map,opId,partId,linkedLoadId,destId);
     loadAi=load.meta.iaDados||{};
     loadPlateText=String(loadAi.placa_veiculo||'').toUpperCase();
     loadPlates=extractPlates(loadPlateText);
