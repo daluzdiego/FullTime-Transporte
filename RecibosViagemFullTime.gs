@@ -105,6 +105,98 @@ function listarRecibosViagemFullTime(token,operacaoId){
 }
 
 
+
+/**
+ * AUDITORIA SOMENTE LEITURA — comprovantes de uma operação.
+ * Não altera planilha, Drive, status ou metadados.
+ * Executar: auditarRecibosOperacaoFullTime('3ab9cdda-7743-4bdb-a3b9-4618479e6681')
+ */
+function auditarRecibosOperacaoFullTime(operacaoId) {
+  operacaoId = String(operacaoId || '').trim();
+  if (!operacaoId) throw new Error('Informe o ID da operação.');
+
+  var dbId = PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');
+  if (!dbId) throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
+
+  var ss = SpreadsheetApp.openById(dbId);
+  var sh = ss.getSheetByName('TICKETS');
+  if (!sh) throw new Error('A guia TICKETS não existe; auditoria cancelada sem criar estrutura.');
+
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 2 || lastCol < 1) {
+    var vazio = {ok:true,somenteLeitura:true,operacaoId:operacaoId,total:0,registros:[],duplicidades:{porDriveFileId:[],porNomeArquivo:[]},porStatus:{},observacao:'Nenhum registro de ticket.'};
+    Logger.log('FT_AUDITORIA_RECIBOS ' + JSON.stringify(vazio));
+    return vazio;
+  }
+
+  var headers = sh.getRange(1,1,1,lastCol).getDisplayValues()[0].map(function(v){return String(v||'').trim().toUpperCase();});
+  var ix = {};
+  headers.forEach(function(h,i){if(h && ix[h]===undefined)ix[h]=i;});
+  ['ID','OPERACAO_ID','DRIVE_FILE_ID','DRIVE_URL','NOME_ARQUIVO','TIPO_RECIBO','STATUS','MOTORISTA_ID','DESTINO_ID','PARTICIPACAO_ID','RECEBIDO_EM','METADADOS'].forEach(function(k){
+    if(ix[k]===undefined) throw new Error('Coluna obrigatória ausente em TICKETS: '+k+'.');
+  });
+
+  var rows = sh.getRange(2,1,lastRow-1,lastCol).getValues();
+  var selected = rows.map(function(r,i){return {rowNumber:i+2,row:r};}).filter(function(x){
+    return String(x.row[ix.OPERACAO_ID]||'').trim()===operacaoId;
+  });
+
+  var byFile={},byName={},byStatus={},records=[];
+  selected.forEach(function(x){
+    var r=x.row, fileId=String(r[ix.DRIVE_FILE_ID]||'').trim(), name=String(r[ix.NOME_ARQUIVO]||'').trim();
+    var status=String(r[ix.STATUS]||'SEM_STATUS').trim().toUpperCase();
+    byStatus[status]=(byStatus[status]||0)+1;
+    if(fileId){if(!byFile[fileId])byFile[fileId]=[];byFile[fileId].push(x.rowNumber);}
+    if(name){var nk=name.toLowerCase();if(!byName[nk])byName[nk]=[];byName[nk].push(x.rowNumber);}
+
+    var drive={verificado:false,acessivel:false,trashed:null,nomeNoDrive:'',mimeType:'',erro:''};
+    if(fileId){
+      try {
+        var f=DriveApp.getFileById(fileId);
+        drive={verificado:true,acessivel:true,trashed:f.isTrashed(),nomeNoDrive:f.getName(),mimeType:f.getMimeType(),erro:''};
+      } catch(e) {
+        drive={verificado:true,acessivel:false,trashed:null,nomeNoDrive:'',mimeType:'',erro:String(e.message||e)};
+      }
+    } else {
+      drive.erro='DRIVE_FILE_ID vazio';
+    }
+
+    records.push({
+      linhaPlanilha:x.rowNumber,
+      id:String(r[ix.ID]||''),
+      recebidoEm:r[ix.RECEBIDO_EM] instanceof Date?r[ix.RECEBIDO_EM].toISOString():String(r[ix.RECEBIDO_EM]||''),
+      tipo:String(r[ix.TIPO_RECIBO]||''),
+      status:status,
+      nomeArquivo:name,
+      driveFileId:fileId,
+      driveUrl:String(r[ix.DRIVE_URL]||''),
+      motoristaId:String(r[ix.MOTORISTA_ID]||''),
+      destinoId:String(r[ix.DESTINO_ID]||''),
+      participacaoId:String(r[ix.PARTICIPACAO_ID]||''),
+      metadados:String(r[ix.METADADOS]||''),
+      drive:drive
+    });
+  });
+
+  function duplicates(groups) {
+    return Object.keys(groups).filter(function(k){return groups[k].length>1;}).map(function(k){
+      return {chave:k,linhas:groups[k],quantidade:groups[k].length};
+    });
+  }
+  var duplicateFileIds=duplicates(byFile), duplicateNames=duplicates(byName);
+  var result={
+    ok:true,somenteLeitura:true,operacaoId:operacaoId,total:records.length,
+    porStatus:byStatus,
+    duplicidades:{porDriveFileId:duplicateFileIds,porNomeArquivo:duplicateNames},
+    arquivosDrive:{acessiveis:records.filter(function(x){return x.drive.acessivel;}).length,inalcancaveis:records.filter(function(x){return !x.drive.acessivel;}).length,naLixeira:records.filter(function(x){return x.drive.trashed===true;}).length},
+    limiteAuditoria:'O esquema atual não armazena número do ticket nem resultado OCR em colunas próprias; METADADOS é apresentado sem interpretação.',
+    registros:records
+  };
+  Logger.log('FT_AUDITORIA_RECIBOS ' + JSON.stringify(result));
+  return result;
+}
+
+
 /**
  * TESTE 1 — valida estrutura de TICKETS e acesso à pasta do Drive.
  * SOMENTE LEITURA: não cria guias/pastas, não altera cabeçalhos e não grava linhas.
