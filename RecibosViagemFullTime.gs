@@ -513,3 +513,9 @@ function auditarIntegridadeContabilizacaoRecibosFullTime(operacaoId) {
   Logger.log('FT_AUDITORIA_CONTABILIZACAO_RECIBOS '+JSON.stringify(result));
   return result;
 }
+
+
+/** Atalho de homologação SOMENTE LEITURA para a operação TORRES de teste. */
+function testarAuditoriaContabilizacaoTorresFullTime(){
+  return auditarIntegridadeContabilizacaoRecibosFullTime('3ab9cdda-7743-4bdb-a3b9-4618479e6681');
+}
