@@ -1009,12 +1009,24 @@
         const count=Number(quotas[dest.id]||0),items=Array.from({length:count},(_,i)=>suggested[i]||current[i]||null);
         const slots=items.map((item,i)=>{
           const sel=item?item.participacaoId:'',candidate=cs.find(x=>x.participacaoId===sel),locked=!!(candidate&&candidate.bloqueado);
-          return '<label class="destination-slot"><span>Motorista '+(i+1)+(locked?' · confirmado':'')+'</span><select data-dest="'+esc(dest.id)+'"><option value="">Selecione motorista</option>'+cs.map(x=>'<option value="'+esc(x.participacaoId)+'" '+(x.participacaoId===sel?'selected':'')+''+esc(x.nome)+' · '+num(x.capacidade)+' t · '+esc(x.status)+' · '+num(x.cargaAtual)+' t carregadas'+(x.disponibilidade==='INDISPONIVEL'?' · INDISPONÍVEL':'')+(x.bloqueado?' · aceite protegido':'')+'</option>').join('')+'</select><small>Motoristas confirmados podem mudar de destino, mas não podem ser removidos da operação.</small></label>';
+          return '<label class="destination-slot"><span>Motorista '+(i+1)+(locked?' · confirmado':'')+'</span><select data-dest="'+esc(dest.id)+'"><option value="">Selecione motorista</option>'+cs.map(x=>'<option value="'+esc(x.participacaoId)+'" '+(x.participacaoId===sel?'selected':'')+'>'+esc(x.nome)+' · '+num(x.capacidade)+' t · '+esc(x.status)+' · '+num(x.cargaAtual)+' t carregadas'+(x.disponibilidade==='INDISPONIVEL'?' · INDISPONÍVEL':'')+(x.bloqueado?' · aceite protegido':'')+'</option>').join('')+'</select><small>Motoristas confirmados podem mudar de destino, mas não podem ser removidos da operação.</small></label>';
         }).join('');
         return '<section class="destination-allocation-card"><div class="destination-allocation-title"><strong>'+esc(dest.ordem+'. '+dest.cliente)+'</strong><span>'+num(dest.volume)+' t · '+count+' motorista(s)</span></div><div class="destination-allocation-slots">'+slots+'</div></section>';
       }).join('');
       host.innerHTML='<div class="destination-allocation-panel"><h3>Distribuição de motoristas por destino</h3><p>Bruno pode redistribuir os motoristas entre destinos. Quem já aceitou permanece na operação; somente o destino e a referência de carga são atualizados.</p><div class="badge">'+cs.length+'/'+Number(d.quantidadeNecessaria||0)+' motoristas elegíveis · '+ds.length+' destino(s)</div>'+cards+'<button class="btn btn-primary" type="button" data-action="save-destination-allocation">Confirmar escala por destino</button><div class="destination-allocation-feedback"></div></div>';
       host.querySelector('[data-action="save-destination-allocation"]')?.addEventListener('click',()=>salvarDistribuicaoDestinoCentro(opId));
+      host.querySelectorAll('[data-add-slot]').forEach(btn=>btn.addEventListener('click',()=>{
+        const card=btn.closest('.destination-allocation-card'),container=card&&card.querySelector('.destination-allocation-slots');if(!container||container.querySelectorAll('select[data-dest]').length>=40)return;
+        const destId=btn.dataset.addSlot,index=container.querySelectorAll('.destination-slot').length+1;
+        const label=document.createElement('label');label.className='destination-slot';
+        label.innerHTML='<span>Motorista '+index+'</span><select data-dest="'+esc(destId)+'"><option value="">Selecione motorista</option>'+cs.map(x=>'<option value="'+esc(x.participacaoId)+'">'+esc(x.nome)+' · '+num(x.capacidade)+' t · '+esc(x.status)+'</option>').join('')+'</select><small>Nova alocação será registrada no histórico.</small>';
+        container.appendChild(label);
+      }));
+      host.querySelectorAll('[data-remove-slot]').forEach(btn=>btn.addEventListener('click',()=>{
+        const card=btn.closest('.destination-allocation-card'),container=card&&card.querySelector('.destination-allocation-slots');if(!container)return;
+        const slots=container.querySelectorAll('.destination-slot');if(slots.length)slots[slots.length-1].remove();
+        container.querySelectorAll('.destination-slot span').forEach((el,i)=>el.textContent='Motorista '+(i+1));
+      }));
       const availability=document.createElement('div');availability.className='destination-team-availability';
       availability.innerHTML='<h4>Disponibilidade da equipe</h4>'+cs.map(x=>'<div class="destination-team-row"><span><strong>'+esc(x.nome)+'</strong><small> · '+esc(x.status)+' · '+esc(x.disponibilidade||'DISPONIVEL')+(x.motivoIndisponibilidade?' · '+esc(x.motivoIndisponibilidade):'')+'</small></span><button type="button" class="btn btn-secondary" data-team-part="'+esc(x.participacaoId)+'" data-team-status="'+(x.disponibilidade==='INDISPONIVEL'?'DISPONIVEL':'INDISPONIVEL')+'">'+(x.disponibilidade==='INDISPONIVEL'?'Liberar motorista':'Marcar indisponível')+'</button></div>').join('');
       host.querySelector('.destination-allocation-panel').appendChild(availability);
