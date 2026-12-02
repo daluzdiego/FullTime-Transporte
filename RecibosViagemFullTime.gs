@@ -111,6 +111,49 @@ function listarRecibosViagemFullTime(token,operacaoId){
  * Não altera planilha, Drive, status ou metadados.
  * Executar: auditarRecibosOperacaoFullTime('3ab9cdda-7743-4bdb-a3b9-4618479e6681')
  */
+/** Saída compacta da auditoria TORRES: evita truncamento do Logger. */
+function testarAuditoriaRecibosTorresResumoFullTime() {
+  var full = auditarRecibosOperacaoFullTime('3ab9cdda-7743-4bdb-a3b9-4618479e6681');
+  var resumo = {
+    ok: full.ok,
+    somenteLeitura: full.somenteLeitura,
+    operacaoId: full.operacaoId,
+    total: full.total,
+    porStatus: full.porStatus,
+    duplicidades: full.duplicidades,
+    arquivosDrive: full.arquivosDrive,
+    registros: full.registros.map(function(r) {
+      var meta = {};
+      try { meta = JSON.parse(r.metadados || '{}'); } catch(e) {}
+      var ia = meta.iaDados || {};
+      return {
+        linhaPlanilha: r.linhaPlanilha,
+        id: r.id,
+        recebidoEm: r.recebidoEm,
+        tipo: r.tipo,
+        status: r.status,
+        driveFileId: r.driveFileId,
+        nomeArquivo: r.nomeArquivo,
+        motoristaId: r.motoristaId,
+        destinoId: r.destinoId,
+        participacaoId: r.participacaoId,
+        origem: meta.origem || '',
+        iaStatus: meta.iaStatus || '',
+        iaErro: String(meta.iaErro || '').slice(0, 220),
+        numeroDocumento: String(ia.numero_documento || ia.numero_ticket || ''),
+        pesoLiquidoKg: ia.peso_liquido_kg || '',
+        placa: ia.placa_veiculo || '',
+        motoristaOCR: ia.motorista || '',
+        destinoOCR: ia.destino_impresso || '',
+        driveAcessivel: r.drive.acessivel,
+        driveNaLixeira: r.drive.trashed
+      };
+    })
+  };
+  Logger.log('FT_AUDITORIA_RECIBOS_RESUMO ' + JSON.stringify(resumo));
+  return resumo;
+}
+
 /** Atalho de execução para a auditoria controlada da operação TORRES. */
 function testarAuditoriaRecibosTorresFullTime() {
   return auditarRecibosOperacaoFullTime('3ab9cdda-7743-4bdb-a3b9-4618479e6681');
