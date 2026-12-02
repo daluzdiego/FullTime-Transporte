@@ -1034,7 +1034,7 @@
     const expected=selects.length;
     if(alocacoes.length!==expected){fb.textContent='Preencha todas as vagas calculadas para os destinos.';return;}
     const unique=new Set(alocacoes.map(x=>x.participacaoId));if(unique.size!==alocacoes.length){fb.textContent='Cada motorista só pode ocupar uma vaga nesta operação.';return;}
-    uiConfirm('Confirma a redistribuição dos destinos? Motoristas que aceitaram permanecem na operação; apenas o destino será atualizado.').then(ok=>{if(!ok)return;fb.textContent='Salvando escala…';google.script.run.withSuccessHandler(r=>{toast(r.message);carregarCentroOperacoes();}).withFailureHandler(e=>{fb.textContent=e.message||'Falha ao salvar.';}).salvarAlocacaoDestinosFullTime(authToken,{operacaoId:opId,alocacoes:alocacoes});});
+    uiConfirm('Confirma a redistribuição dos destinos? Motoristas que aceitaram permanecem na operação; apenas o destino será atualizado.').then(ok=>{if(!ok)return;fb.textContent='Salvando escala…';const payload={operacaoId:opId,alocacoes:alocacoes};const send=()=>google.script.run.withSuccessHandler(r=>{toast(r.message);carregarCentroOperacoes();}).withFailureHandler(e=>{const message=e.message||'Falha ao salvar.';if(message.includes('atingiu a capacidade útil')){const reason=window.prompt(message+' Se Bruno autoriza a exceção, informe a justificativa:');if(String(reason||'').trim()){payload.forcarTrocaDestino=true;payload.motivoExcepcional=String(reason).trim();fb.textContent='Registrando exceção administrativa…';send();return;}}fb.textContent=message;}).salvarAlocacaoDestinosFullTime(authToken,payload);send();});
   }
   function alternarDetalhesOperacaoCentro(id){
     const row=document.querySelector('[data-op-row="'+CSS.escape(String(id))+'"]');
