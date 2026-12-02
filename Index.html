@@ -1018,6 +1018,10 @@
       const availability=document.createElement('div');availability.className='destination-team-availability';
       availability.innerHTML='<h4>Disponibilidade da equipe</h4>'+cs.map(x=>'<div class="destination-team-row"><span><strong>'+esc(x.nome)+'</strong><small> · '+esc(x.status)+' · '+esc(x.disponibilidade||'DISPONIVEL')+(x.motivoIndisponibilidade?' · '+esc(x.motivoIndisponibilidade):'')+'</small></span><button type="button" class="btn btn-secondary" data-team-part="'+esc(x.participacaoId)+'" data-team-status="'+(x.disponibilidade==='INDISPONIVEL'?'DISPONIVEL':'INDISPONIVEL')+'">'+(x.disponibilidade==='INDISPONIVEL'?'Liberar motorista':'Marcar indisponível')+'</button></div>').join('');
       host.querySelector('.destination-allocation-panel').appendChild(availability);
+      const history=d.historico||[];
+      const historyBox=document.createElement('div');historyBox.className='destination-allocation-history';
+      historyBox.innerHTML='<h4>Histórico de destinos</h4>'+(history.length?'<ul>'+history.map(x=>'<li><strong>'+esc(x.motoristaId)+'</strong> · '+esc(x.destino)+' · '+esc(x.status)+' · '+esc(x.motivo||'Alteração administrativa')+'</li>').join('')+'</ul>':'<p>Nenhuma redistribuição anterior registrada.</p>');
+      host.querySelector('.destination-allocation-panel').appendChild(historyBox);
       availability.querySelectorAll('[data-team-part]').forEach(btn=>btn.addEventListener('click',()=>{
         const next=btn.dataset.teamStatus,motivo=next==='INDISPONIVEL'?window.prompt('Informe o motivo da indisponibilidade (quebra, manutenção etc.):'):'Retorno à disponibilidade autorizado por Bruno.';
         if(next==='INDISPONIVEL'&&!String(motivo||'').trim())return;
