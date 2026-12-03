@@ -71,9 +71,9 @@ O Centro deve apresentar, por operação:
 **Regra de balança:** peso real pode ficar abaixo ou acima do estimado. Registrar o valor efetivamente pesado e sinalizar divergência para conferência humana. Não bloquear uma viagem/entrega apenas por diferença de pesagem ou por exceder a estimativa do destino. Preservar o registro real, saldo recalculado e trilha de auditoria.
 
 ### 2.5 Comprovantes de viagem
-**Arquivos:** `RecibosViagemFullTime.gs`, `WhatsAppTickets.gs`, `Index.html`.
+**Arquivos:** `RecibosViagemFullTime.gs`, `Index.html`. A integração automática de WhatsApp foi posteriormente descontinuada.
 
-- Captura de foto no painel e recebimento de mídia por WhatsApp são canais previstos.
+- Captura de foto pelo portal do motorista e painel administrativo. Não há recebimento automático de mídia por WhatsApp.
 - Arquivo é armazenado em pasta privada do Drive e relacionado a operação, participação, motorista e destino.
 - Guia `TICKETS` usa cabeçalhos nomeados; migração é aditiva e não deve reordenar nem apagar colunas existentes.
 - Estados iniciais de conferência: `AGUARDANDO_CONFERENCIA`.
@@ -138,8 +138,8 @@ Não executar o próximo item enquanto o atual não estiver comprovado por log/r
 - O endpoint legado `salvarOperacaoFullTime()` em `Code.gs` ainda exige destino simples e viagens previstas maiores que zero. A interface atual usa `salvarOperacaoComDestinosFullTime()`; manter o endpoint legado somente para compatibilidade, mas impedir que volte a ser usado por formulários novos sem adaptar suas regras.
 - A tela de cadastro manual ainda solicita carga estimada por viagem para calcular a previsão. A entrada via IA não deve exigir esse dado nem quantidade prevista de viagens.
 - O contrato de cabeçalhos de TICKETS tem 18 campos canônicos, enquanto a guia existente possui 29 colunas. Preservar as 29 colunas; verificar duplicidades e ausências antes de gravar.
-- O lembrete de 30 minutos, expiração de 2 horas, gatilhos e entrega de WhatsApp/e-mail precisam de teste de execução real. Não presumir que gatilho está instalado.
-- A sincronização WhatsApp/e-mail/painel deve ser idempotente: uma resposta final em qualquer canal fecha a mesma oferta.
+- O lembrete de 30 minutos, expiração de 2 horas, gatilhos e envio de e-mail precisam de teste de execução real. Avisos por WhatsApp são manuais e não representam aceite.
+- A resposta final de uma oferta é registrada exclusivamente pelo portal do motorista. E-mail e WhatsApp manual são canais de aviso, não de aceite/recusa.
 - OCR de comprovantes está explicitamente fora do escopo entregue nesta etapa.
 
 ## 6. Arquivos de referência
@@ -148,5 +148,14 @@ Não executar o próximo item enquanto o atual não estiver comprovado por log/r
 - Contrato de cabeçalhos: `docs/CONTRATO_CANONICO_CABECALHOS.md`
 - Checklist de homologação: `docs/TESTES.md`
 - Regras de escala: `docs/REGRAS_ESCALA_JUSTA.md`
-- Integração WhatsApp/tickets: `docs/AUTOMACAO_TICKETS_WHATSAPP.md`
+- Registro manual de solicitações da agência via WhatsApp e descontinuação do webhook: `docs/AUTOMACAO_TICKETS_WHATSAPP.md`
 - Segurança: `docs/SEGURANCA.md`
+
+
+## Decisão posterior — canais WhatsApp (03/12/2026)
+
+- A agência pode encaminhar solicitações recebidas por WhatsApp; a equipe copia a mensagem para a tela Solicitações com o canal **WhatsApp da agência (registro manual)**.
+- Não usar WhatsApp Cloud API, webhook, download automático de mídia ou envio automático de mensagens.
+- Avisos aos motoristas por WhatsApp são manuais e não alteram o status da oferta. Aceite/recusa somente no portal.
+- Comprovantes de carregamento/descarga são enviados pelo portal ou painel e permanecem na guia `TICKETS`; a coluna histórica `WHATSAPP_MESSAGE_ID` não será removida.
+- O arquivo `WhatsAppTickets.gs` foi removido do código ativo. O histórico em `archive/legacy-main` é apenas referência e não deve ser sincronizado para Apps Script.
