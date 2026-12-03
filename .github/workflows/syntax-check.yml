@@ -3,7 +3,6 @@ on:
   push:
     branches: [main, fulltime-2.0]
   pull_request:
-    branches: [fulltime-2.0]
   workflow_dispatch:
 permissions:
   contents: read
