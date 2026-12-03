@@ -1116,7 +1116,7 @@
   function renderSolicitacoes(){
     return `
       <div class="page-head">
-        <div><h1>Entrada de solicitações</h1><p>Registre mensagens recebidas por WhatsApp, telefone, e-mail ou diretamente pelo painel. Todas ficam centralizadas no mesmo histórico.</p></div>
+        <div><h1>Entrada de solicitações</h1><p>Registre solicitações recebidas pelo WhatsApp da agência (copiadas manualmente), telefone, e-mail ou diretamente pelo painel. Todas ficam centralizadas no mesmo histórico.</p></div>
         <div class="head-actions"><button class="btn btn-secondary" onclick="carregarSolicitacoesFullTime()">↻ Atualizar lista</button></div>
       </div>
       <div class="panel">
@@ -1127,8 +1127,7 @@
               <div class="field">
                 <label for="solCanal">Como a solicitação foi recebida?</label>
                 <select id="solCanal" required>
-                  <option value="WHATSAPP_PESSOAL_ENCAMINHADO">WhatsApp pessoal do Bruno (mensagem copiada/encaminhada)</option>
-                  <option value="WHATSAPP_OFICIAL">WhatsApp oficial da FullTime</option>
+                  <option value="WHATSAPP_AGENCIA_REGISTRO_MANUAL">WhatsApp da agência (registro manual)</option>
                   <option value="PAINEL">Entrada manual pelo painel</option>
                   <option value="TELEFONE">Ligação telefônica</option>
                   <option value="EMAIL">E-mail</option>
@@ -1167,7 +1166,8 @@
         const dt=x.criadoEm?new Date(x.criadoEm):null,dateLabel=dt&&isFinite(dt.getTime())?dt.toLocaleString('pt-BR'):'—';
         const status=String(x.status||'RECEBIDA'),labels={RECEBIDA:'Recebida',AGUARDANDO_IA:'Aguardando IA',EM_COLETA:'Em coleta',AGUARDANDO_APROVACAO:'Aguardando aprovação',APROVADA:'Aprovada',RECUSADA:'Recusada',AJUSTE_SOLICITADO:'Ajuste solicitado'};
         const msg=String(x.textoOriginal||''),preview=msg.length>150?msg.slice(0,150)+'…':msg;
-        return '<tr><td>'+esc(dateLabel)+'</td><td>'+esc(String(x.canal||'—').replace(/_/g,' '))+'</td><td style="min-width:220px;white-space:normal">'+esc(preview)+'</td><td>'+esc(labels[status]||status)+'</td><td><button class="btn btn-primary" onclick="abrirRevisaoSolicitacaoFullTime(\''+esc(x.id)+'\')">Ajustar manualmente</button> <button class="btn btn-secondary" onclick="analisarSolicitacaoIAFullTime(\''+esc(x.id)+'\')">IA</button>'+(status==='APROVADA'&&!(x.idOperacaoGerada||x.idCargaGerada)?' <button class="btn btn-primary" onclick="converterSolicitacaoFullTime(\''+esc(x.id)+'\')">Gerar operação</button>':'')+(x.idCargaGerada?' <span class="muted small">Registro '+esc(x.idOperacaoGerada||x.idCargaGerada)+'</span>':'')+'</td></tr>';
+        const canal=String(x.canal||'—'),canalLabel=({WHATSAPP_AGENCIA_REGISTRO_MANUAL:'WhatsApp da agência (registro manual)',WHATSAPP_PESSOAL_ENCAMINHADO:'WhatsApp pessoal (registro histórico)',WHATSAPP_OFICIAL:'WhatsApp oficial (registro histórico; integração descontinuada)'})[canal]||canal.replace(/_/g,' ');
+        return '<tr><td>'+esc(dateLabel)+'</td><td>'+esc(canalLabel)+'</td><td style="min-width:220px;white-space:normal">'+esc(preview)+'</td><td>'+esc(labels[status]||status)+'</td><td><button class="btn btn-primary" onclick="abrirRevisaoSolicitacaoFullTime(\''+esc(x.id)+'\')">Ajustar manualmente</button> <button class="btn btn-secondary" onclick="analisarSolicitacaoIAFullTime(\''+esc(x.id)+'\')">IA</button>'+(status==='APROVADA'&&!(x.idOperacaoGerada||x.idCargaGerada)?' <button class="btn btn-primary" onclick="converterSolicitacaoFullTime(\''+esc(x.id)+'\')">Gerar operação</button>':'')+(x.idCargaGerada?' <span class="muted small">Registro '+esc(x.idOperacaoGerada||x.idCargaGerada)+'</span>':'')+'</td></tr>';
       }).join('')+'</tbody></table></div>';
   }
   function carregarSolicitacoesFullTime(){
