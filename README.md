@@ -6,7 +6,7 @@ Aplicação de gestão e escala de operações de transporte, construída com Go
 
 - **Planilha principal:** fonte única dos dados operacionais e cadastros de frota.
 - **Base de autenticação:** arquivo separado, identificado pela propriedade de script `FT_DATABASE_ID`. Guarda usuários, auditoria e recuperação de senha. Não deve ser limpa pela reconstrução operacional.
-- **Planilha antiga do Bruno:** integração desativada e fora do fluxo operacional. A guia protegida `CAVALOS-BRUNO` deve ser preservada conforme a regra do projeto.
+- **Planilha antiga do Bruno:** integração desativada e fora do fluxo operacional. A guia protegida `CAVALOS-BRUNO` deve ser preservada conforme a regra do projeto. Solicitações recebidas pelo WhatsApp da agência são registradas manualmente; não existe integração de API/webhook com WhatsApp.
 - Não criar guias genéricas `CAMINHOES` ou `CARGAS`; os cadastros são `MOTORISTAS`, `CAVALOS`, `CARRETAS` e `CONJUNTOS`.
 
 ## Arquivos ativos
@@ -19,7 +19,6 @@ Aplicação de gestão e escala de operações de transporte, construída com Go
 - `PortalMotoristaFullTime.gs`: funções do portal do motorista.
 - `ConvocacaoMotoristasFullTime.gs`: convocação e resposta dos motoristas.
 - `SolicitacoesFullTime.gs` e `InterpretacaoSolicitacoesFullTime.gs`: entrada e interpretação de solicitações.
-- `WhatsAppTickets.gs`: recebimento e gestão de tickets WhatsApp.
 - `FULLTIME_CENTRALIZACAO_RECONSTRUCAO_20261111.gs`: preparação da arquitetura central e geração de dados fictícios para homologação.
 - `FULLTIME_OPERACOES_TESTE.gs`: geração adicional de operações de teste, quando necessária.
 - `AuditoriaEstruturalFullTime2.gs`: auditoria estrutural.
@@ -39,13 +38,13 @@ O motor `InterpretacaoSolicitacoesFullTime.gs` usa `FT_GEMINI_API_KEY` em Script
 
 ## Guias operacionais esperadas
 
-`MOTORISTAS`, `CAVALOS`, `CARRETAS`, `CONJUNTOS`, `DOCUMENTOS`, `OPERACOES`, `PARTICIPACAO_OPERACOES`, `MOVIMENTACOES_OPERACAO`, `LOCAIS`, `REGRAS_OPERACIONAIS`, `DISPONIBILIDADE_DIARIA`, `FILA_MOTORISTAS`, `EVENTOS_ESCALA` e `ENTRADA_OPERACOES_IA`.
+`MOTORISTAS`, `CAVALOS`, `CARRETAS`, `CONJUNTOS`, `DOCUMENTOS`, `OPERACOES`, `PARTICIPACAO_OPERACOES`, `MOVIMENTACOES_OPERACAO`, `LOCAIS`, `REGRAS_OPERACIONAIS`, `DISPONIBILIDADE_DIARIA`, `FILA_MOTORISTAS`, `EVENTOS_ESCALA`, `ENTRADA_OPERACOES_IA` e `TICKETS` (comprovantes enviados pelo portal).
 
 ## Sincronização com Apps Script
 
 O GitHub **não atualiza automaticamente** o editor Apps Script, a menos que exista uma integração de deploy configurada. Ao sincronizar manualmente:
 
-1. Atualize o conteúdo dos arquivos ativos listados acima.
+1. Atualize o conteúdo dos arquivos ativos listados acima. O arquivo `WhatsAppTickets.gs` foi descontinuado e não deve existir no projeto Apps Script.
 2. Remova do projeto Apps Script os arquivos legados que foram excluídos desta branch: `FULLTIME_RECONSTRUCAO_BASE.gs`, `FULLTIME_AUDITORIA_INTEGRAL_20261111.gs`, `IntegracaoCadastroBruno.gs` e os quatro arquivos `PLANILHABRUNO-*.gs`.
 3. Confirme que existe somente uma cópia de cada arquivo ativo. O escopo global do Apps Script é compartilhado por todos os arquivos `.gs`.
 4. Salve e confirme que o projeto compila antes de executar qualquer função que grave dados.
