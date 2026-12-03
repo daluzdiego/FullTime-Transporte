@@ -20,15 +20,43 @@ function conectarPlanilhaOperacionalFullTime() {
   return ss.getUrl();
 }
 
+/**
+ * Remove somente credenciais exclusivas da antiga integração WhatsApp.
+ * Pré-condições: sincronizar a versão sem WhatsAppTickets.gs e confirmar que
+ * os comprovantes do portal continuam disponíveis. Nunca remove a pasta Drive.
+ */
+function FT_REMOVER_CREDENCIAIS_WHATSAPP_DESCONTINUADAS_20261203() {
+  if (typeof doPost === 'function') {
+    throw new Error('Ainda existe um endpoint doPost no projeto. Remova/revise o arquivo antigo antes de limpar as credenciais.');
+  }
+  if (typeof registrarReciboViagemFullTime !== 'function' || typeof ftTicketFolder_ !== 'function') {
+    throw new Error('O módulo de comprovantes do portal não está carregado. A limpeza foi cancelada.');
+  }
+  const keys = [
+    'FT_WA_VERIFY_TOKEN',
+    'FT_WA_WEBHOOK_SECRET',
+    'FT_WA_ACCESS_TOKEN',
+    'FT_WA_PHONE_NUMBER_ID',
+    'FT_WA_GRAPH_VERSION'
+  ];
+  const props = PropertiesService.getScriptProperties();
+  const removed = [];
+  keys.forEach(function(key) {
+    if (props.getProperty(key) !== null) {
+      props.deleteProperty(key);
+      removed.push(key);
+    }
+  });
+  return {
+    ok: true,
+    propriedadesRemovidas: removed,
+    preservada: ['FT_TICKET_DRIVE_FOLDER_ID'],
+    mensagem: 'Credenciais exclusivas do webhook removidas. Pasta e comprovantes do portal preservados.'
+  };
+}
+
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p['hub.mode'] === 'subscribe' && p['hub.challenge']) {
-    const expected = PropertiesService.getScriptProperties().getProperty('FT_WA_VERIFY_TOKEN') || '';
-    if (p['hub.verify_token'] && expected && p['hub.verify_token'] === expected) {
-      return ContentService.createTextOutput(String(p['hub.challenge']));
-    }
-    return ContentService.createTextOutput('Webhook verification failed');
-  }
   const template = HtmlService.createTemplateFromFile('Index');
   template.LOGIN_BG = getLoginBackground_();
   template.RESET_TOKEN = String(p.reset || '');
@@ -441,7 +469,7 @@ function arquivarGuiasLegadasFullTime() {
   const registryId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');
   if(!registryId)throw new Error('FT_REGISTRY_DATABASE_ID não está configurado. Execute conectarPlanilhaOperacionalFullTime().');
   const ss=SpreadsheetApp.openById(registryId);
-  const names=['CAMINHOES','CARGAS','ESCALAS','HISTORICO_OPERACOES','TICKETS','OFERTAS_CARGAS','MOTORISTAS','CAVALOS','CARRETAS','CONJUNTOS'];
+  const names=['CAMINHOES','CARGAS','ESCALAS','HISTORICO_OPERACOES','OFERTAS_CARGAS','MOTORISTAS','CAVALOS','CARRETAS','CONJUNTOS'];
   const archived=[];
   names.forEach(function(name){
     const sh=ss.getSheetByName(name);

@@ -31,8 +31,9 @@
 - Estados operacionais da viagem.
 - Horários reais de início e conclusão.
 - Envio de localização conforme decisão do cliente.
-- Comprovante de entrega.
-- Notificações internas e integração WhatsApp, após definir provedor e credenciais.
+- Comprovante de entrega pelo portal do motorista.
+- Notificações de ofertas pelo portal e e-mail; avisos por WhatsApp são manuais e não representam aceite.
+- Não implementar API/webhook WhatsApp no escopo atual.
 
 ## Etapa 6 — Relatórios
 - Filtros por período, motorista, origem/destino e estado.
