@@ -92,7 +92,9 @@ function ftAlocPendingLoadSummary_(operacaoId,participacaoId){
  if(!dbId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
  var sh=SpreadsheetApp.openById(dbId).getSheetByName('TICKETS');
  if(!sh||sh.getLastRow()<2)return {toneladas:0,quantidade:0};
- var map=ftAlocMap_(sh),rows=sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).getValues();
+ var map=ftAlocMap_(sh),required=['OPERACAO_ID','PARTICIPACAO_ID','TIPO_RECIBO','METADADOS'],missing=required.filter(function(k){return map[k]===undefined;});
+ if(missing.length)throw new Error('A guia TICKETS não possui cabeçalhos obrigatórios para calcular carga pendente: '+missing.join(', ')+'.');
+ var rows=sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).getValues();
  var total=0,count=0;rows.forEach(function(r){
   if(String(r[map.OPERACAO_ID]||'')!==String(operacaoId)||String(r[map.PARTICIPACAO_ID]||'')!==String(participacaoId)||String(r[map.TIPO_RECIBO]||'').toUpperCase()!=='CARREGAMENTO')return;
   var meta={};try{meta=JSON.parse(String(r[map.METADADOS]||'{}'));}catch(e){}
@@ -108,11 +110,30 @@ function salvarAlocacaoDestinosFullTime(token,data){
   var info=ftAlocData_(opId),destBy=Object.fromEntries(info.destinos.map(function(d){return [d.id,d];})),candBy=Object.fromEntries(info.candidatos.map(function(c){return [c.participacaoId,c];}));
   if(info.destinos.length<1)throw new Error('Cadastre ao menos um destino.');
   if(items.length<1||items.length>40)throw new Error('A distribuição precisa conter entre 1 e 40 motoristas.');
+  if(items.length>info.quantidadeNecessaria)throw new Error('A distribuição não pode ultrapassar os '+info.quantidadeNecessaria+' motoristas definidos para esta operação.');
   var used={},counts={};items.forEach(function(x){var d=String(x.destinoId||''),p=String(x.participacaoId||''),c=candBy[p];if(!destBy[d])throw new Error('Destino inválido.');if(!c)throw new Error('Selecione motorista com convocação aceita.');if(c.disponibilidade==='INDISPONIVEL')throw new Error('O motorista '+c.nome+' está marcado como indisponível. Libere a disponibilidade antes de alocá-lo.');if(used[c.motoristaId])throw new Error('O mesmo motorista não pode ocupar duas vagas: '+c.nome+'.');used[c.motoristaId]=true;counts[d]=(counts[d]||0)+1;if(counts[d]>40)throw new Error('Quantidade inválida de motoristas para o destino '+destBy[d].cliente+'.');});
   info.destinos.forEach(function(d){if(!Number.isInteger(counts[d.id]||0))throw new Error('Quantidade inválida para o destino '+d.cliente+'.');});
   var sh=ftAlocEnsure_(),rows=ftAlocRows_(sh).filter(function(x){return String(x.OPERACAO_ID||'')===opId&&String(x.STATUS||'').toUpperCase()==='ATIVA';}),oldBy={};rows.forEach(function(x){oldBy[String(x.PARTICIPACAO_ID||'')]=x;});
   var protectedCandidates=info.candidatos.filter(function(c){return c.bloqueado&&c.disponibilidade!=='INDISPONIVEL';});protectedCandidates.forEach(function(c){if(!items.some(function(x){return String(x.participacaoId)===String(c.participacaoId);}))throw new Error('O motorista '+c.nome+' já aceitou e precisa permanecer na operação. Altere somente o destino.');});
-  var map=ftAlocMap_(sh),now=new Date();rows.forEach(function(old){var c=candBy[String(old.PARTICIPACAO_ID)],desired=items.find(function(x){return String(x.participacaoId)===String(old.PARTICIPACAO_ID);});if(!desired||String(desired.destinoId)!==String(old.DESTINO_ID)){if(desired&&String(desired.destinoId)!==String(old.DESTINO_ID)){var load=ftAlocPendingLoadSummary_(opId,String(old.PARTICIPACAO_ID||'')),capacity=c?c.capacidade:0;var redirect=ftAlocCanRedirect_(load.toneladas,capacity,data.forcarTrocaDestino,data.motivoExcepcional);if(!redirect.ok)throw new Error(redirect.motivo);}sh.getRange(old._row,map.STATUS+1).setValue('HISTORICA');sh.getRange(old._row,map.ATUALIZADO_EM+1).setValue(now);if(map.MOTIVO!==undefined)sh.getRange(old._row,map.MOTIVO+1).setValue((String(old.MOTIVO||'')+' | Encerrada por redistribuição para '+String(desired&&desired.destinoId||'sem destino')+'.').slice(0,500));}});
+  var map=ftAlocMap_(sh),now=new Date();
+  // Pré-valida todas as trocas antes de qualquer gravação. Evita histórico parcialmente
+  // atualizado quando uma segunda participação não puder ser redirecionada.
+  rows.forEach(function(old){
+   var c=candBy[String(old.PARTICIPACAO_ID)],desired=items.find(function(x){return String(x.participacaoId)===String(old.PARTICIPACAO_ID);});
+   if(desired&&String(desired.destinoId)!==String(old.DESTINO_ID)){
+    var load=ftAlocPendingLoadSummary_(opId,String(old.PARTICIPACAO_ID||'')),capacity=c?c.capacidade:0;
+    var redirect=ftAlocCanRedirect_(load.toneladas,capacity,data.forcarTrocaDestino,data.motivoExcepcional);
+    if(!redirect.ok)throw new Error(redirect.motivo);
+   }
+  });
+  rows.forEach(function(old){
+   var desired=items.find(function(x){return String(x.participacaoId)===String(old.PARTICIPACAO_ID);});
+   if(!desired||String(desired.destinoId)!==String(old.DESTINO_ID)){
+    sh.getRange(old._row,map.STATUS+1).setValue('HISTORICA');
+    sh.getRange(old._row,map.ATUALIZADO_EM+1).setValue(now);
+    if(map.MOTIVO!==undefined)sh.getRange(old._row,map.MOTIVO+1).setValue((String(old.MOTIVO||'')+' | Encerrada por redistribuição para '+String(desired&&desired.destinoId||'sem destino')+'.').slice(0,500));
+   }
+  });
   var capacityByDest={};items.forEach(function(x){var c=candBy[String(x.participacaoId)];capacityByDest[x.destinoId]=(capacityByDest[x.destinoId]||0)+c.capacidade;});var added=0,slotPosition={};items.forEach(function(x){var c=candBy[String(x.participacaoId)],old=oldBy[c.participacaoId],totalCap=capacityByDest[x.destinoId],reference=destBy[x.destinoId].volume*(totalCap>0?c.capacidade/totalCap:0.5);slotPosition[x.destinoId]=(slotPosition[x.destinoId]||0)+1;if(old){if(String(old.DESTINO_ID)!==String(x.destinoId)&&!c.bloqueado){sh.getRange(old._row,map.STATUS+1).setValue('SUBSTITUIDA');sh.getRange(old._row,map.ATUALIZADO_EM+1).setValue(now);old=null;}else if(String(old.DESTINO_ID)!==String(x.destinoId)&&c.bloqueado){old=null;}if(old){sh.getRange(old._row,map.TONELADAS_REFERENCIA+1).setValue(reference);sh.getRange(old._row,map.POSICAO_DESTINO+1).setValue(slotPosition[x.destinoId]);sh.getRange(old._row,map.ATUALIZADO_EM+1).setValue(now);return;}}var obj={ID:Utilities.getUuid(),OPERACAO_ID:opId,DESTINO_ID:x.destinoId,PARTICIPACAO_ID:c.participacaoId,CONJUNTO_ID:c.conjuntoId,MOTORISTA_ID:c.motoristaId,TONELADAS_REFERENCIA:reference,POSICAO_DESTINO:slotPosition[x.destinoId],STATUS:'ATIVA',CRIADO_EM:now,ATUALIZADO_EM:now,REGISTRADO_POR:session.login||session.nome||'ADMIN',MOTIVO:'Distribuição por destino confirmada pelo Bruno; alocação independente e histórica.',DISPONIBILIDADE:'DISPONIVEL',MOTIVO_INDISPONIBILIDADE:'',DISPONIBILIDADE_ATUALIZADA_EM:now};var row=new Array(sh.getLastColumn()).fill('');Object.keys(obj).forEach(function(k){if(map[ftAlocNorm_(k)]!==undefined)row[map[ftAlocNorm_(k)]]=obj[k];});sh.appendRow(row);added++;});
   if(data.forcarTrocaDestino===true&&String(data.motivoExcepcional||'').trim()&&typeof auditar_==='function')auditar_(session,'REDIRECIONAMENTO_EXCEPCIONAL_COM_CARGA','OPERACAO',opId,String(data.motivoExcepcional).trim().slice(0,500));
   if(typeof auditar_==='function')auditar_(session,'ALOCACAO_DESTINOS_CONFIRMADA','OPERACAO',opId,items.length+' vagas distribuídas manualmente entre '+info.destinos.length+' destino(s); '+added+' novas atribuições.');
