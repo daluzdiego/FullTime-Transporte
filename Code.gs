@@ -22,13 +22,6 @@ function conectarPlanilhaOperacionalFullTime() {
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p['hub.mode'] === 'subscribe' && p['hub.challenge']) {
-    const expected = PropertiesService.getScriptProperties().getProperty('FT_WA_VERIFY_TOKEN') || '';
-    if (p['hub.verify_token'] && expected && p['hub.verify_token'] === expected) {
-      return ContentService.createTextOutput(String(p['hub.challenge']));
-    }
-    return ContentService.createTextOutput('Webhook verification failed');
-  }
   const template = HtmlService.createTemplateFromFile('Index');
   template.LOGIN_BG = getLoginBackground_();
   template.RESET_TOKEN = String(p.reset || '');
@@ -441,7 +434,7 @@ function arquivarGuiasLegadasFullTime() {
   const registryId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');
   if(!registryId)throw new Error('FT_REGISTRY_DATABASE_ID não está configurado. Execute conectarPlanilhaOperacionalFullTime().');
   const ss=SpreadsheetApp.openById(registryId);
-  const names=['CAMINHOES','CARGAS','ESCALAS','HISTORICO_OPERACOES','TICKETS','OFERTAS_CARGAS','MOTORISTAS','CAVALOS','CARRETAS','CONJUNTOS'];
+  const names=['CAMINHOES','CARGAS','ESCALAS','HISTORICO_OPERACOES','OFERTAS_CARGAS','MOTORISTAS','CAVALOS','CARRETAS','CONJUNTOS'];
   const archived=[];
   names.forEach(function(name){
     const sh=ss.getSheetByName(name);
