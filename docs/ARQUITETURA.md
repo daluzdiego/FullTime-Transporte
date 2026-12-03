@@ -18,7 +18,7 @@ A antiga planilha do Bruno não participa mais de leitura, escrita ou sincroniza
 - `PortalMotoristaFullTime.gs`: portal do motorista.
 - `ConvocacaoMotoristasFullTime.gs`: convocações.
 - `SolicitacoesFullTime.gs` e `InterpretacaoSolicitacoesFullTime.gs`: entrada e interpretação de solicitações.
-- `WhatsAppTickets.gs`: tickets recebidos por WhatsApp.
+- `RecibosViagemFullTime.gs`: captura de comprovantes pelo portal do motorista e painel administrativo; não recebe mensagens via WhatsApp.
 
 ## Persistência operacional
 
@@ -39,6 +39,7 @@ As guias operacionais são:
 13. `EVENTOS_ESCALA`
 14. `ENTRADA_OPERACOES_IA`
 15. `DESTINOS_OPERACAO`
+16. `TICKETS` — comprovantes enviados pelo portal; a coluna histórica `WHATSAPP_MESSAGE_ID` é preservada, mas não há webhook/API WhatsApp.
 
 Não manter tabelas genéricas `CAMINHOES` ou `CARGAS`. O cavalo mecânico e as carretas são entidades distintas e vinculadas por `CONJUNTOS`. A operação registra volume e viagens previstas; as viagens não são cadastradas como cargas independentes.
 
@@ -53,6 +54,7 @@ Não manter tabelas genéricas `CAMINHOES` ou `CARGAS`. O cavalo mecânico e as 
 - Cadastro manual estruturado não depende da IA. A IA apenas interpreta e preenche os mesmos dados para revisão humana.
 - Movimentações e participações registram execução; não devem sobrescrever o histórico da operação.
 - A entrada de IA preserva a mensagem bruta, o resultado interpretado (incluindo lista de destinos) e o vínculo com a operação criada.
+- Solicitações vindas do WhatsApp da agência são copiadas e registradas manualmente; o canal não confirma aceite de motorista e não envia notificações.
 - Cancelamentos e reaberturas exigem justificativa e geram auditoria; não excluem histórico.
 
 ## Reconstrução de homologação
