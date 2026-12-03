@@ -23,7 +23,7 @@ A integração WhatsApp Cloud API para recebimento automático de tickets foi de
 1. Sincronizar os arquivos atualizados do GitHub para o projeto Apps Script.
 2. Remover o arquivo `WhatsAppTickets.gs` do editor Apps Script.
 3. Atualizar `Code.gs` para remover a verificação GET do webhook.
-4. Não excluir propriedades de script em massa. Após confirmar que nenhuma outra automação usa as propriedades antigas `FT_WA_*`, elas podem ser removidas manualmente pelo administrador.
+4. Depois de sincronizar os arquivos e confirmar que o portal de comprovantes está carregado, executar `FT_REMOVER_CREDENCIAIS_WHATSAPP_DESCONTINUADAS_20261203()` em `Code.gs`. A função se recusa a executar se ainda existir `doPost` e preserva `FT_TICKET_DRIVE_FOLDER_ID`, usado pelos comprovantes do portal. Ela remove somente as cinco propriedades `FT_WA_*` exclusivas da integração descontinuada.
 5. Não alterar nem apagar linhas antigas da guia `TICKETS`; os registros históricos devem permanecer consultáveis.
 6. Desativar a assinatura do webhook no painel Meta, caso ainda exista, somente depois de confirmar a sincronização do código e a inexistência de outro consumidor.
 
