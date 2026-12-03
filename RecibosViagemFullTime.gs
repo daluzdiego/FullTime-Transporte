@@ -416,7 +416,8 @@ function confirmarTicketCarregamentoFullTime(token,reciboId){
   }finally{lock.releaseLock();}
 }
 function confirmarTicketDescargaFullTime(token,reciboId){
-  var session=obterSessao_(token),ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map,row=ticket.row,rn=ticket.rowNumber;
+  var session=obterSessao_(token),ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map;
+  var row=ticket.row,rn=ticket.rowNumber;
   if(String(row[map.TIPO_RECIBO]||'').toUpperCase()!=='DESCARGA')throw new Error('Este comprovante não é um ticket de descarga.');
   var meta=ftTicketJsonMeta_(row,map),ai=meta.iaDados||{};
   if(meta.viagemValidada==='SIM')return {ok:true,jaValidada:true,message:'Esta viagem já foi validada. Nenhum saldo foi alterado.'};
@@ -425,57 +426,81 @@ function confirmarTicketDescargaFullTime(token,reciboId){
   if((ai.precisa_complemento===true||Number(ai.confianca_geral||0)<0.8)&&meta.complementoConfirmado!==true)throw new Error('A leitura possui campos duvidosos. Salve o complemento e confira o ticket antes de confirmar.');
   var number=ftTicketNumber_(ai);
   var opId=String(row[map.OPERACAO_ID]||''),partId=String(row[map.PARTICIPACAO_ID]||''),destId=String(row[map.DESTINO_ID]||'');
-  var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID'),ss=SpreadsheetApp.openById(dbId);
-  var linkedLoadId=String(meta.carregamentoVinculadoId||'');
-  var load=ftTicketResolvePendingLoadForUnload_(sh,map,opId,partId,linkedLoadId,destId);
-  if(String(load.destinoId)!==destId)throw new Error('O destino deste ticket de descarga não corresponde ao carregamento original.');
-  var loadAi=load.meta.iaDados||{};
-  var loadPlateText=String(loadAi.placa_veiculo||'').toUpperCase();
-  var unloadPlateText=String(ai.placa_veiculo||'').toUpperCase();
-  // A IA pode retornar somente o cavalo no carregamento e cavalo + carreta na descarga.
-  // Compara placas individualmente; não compara a concatenação dos textos completos.
-  var extractPlates=function(value){
-    var normalized=String(value||'').replace(/[^A-Z0-9]/g,'');
-    var found=normalized.match(/[A-Z]{3}[0-9][A-Z0-9][0-9]{2}/g)||[];
-    if(!found.length&&normalized.length===7)found=[normalized];
-    return Array.from(new Set(found));
-  };
-  var loadPlates=extractPlates(loadPlateText),unloadPlates=extractPlates(unloadPlateText);
-  if(loadPlates.length&&unloadPlates.length&&!loadPlates.some(function(plate){return unloadPlates.indexOf(plate)>=0;})){
-    throw new Error('Nenhuma placa do ticket de descarga corresponde às placas identificadas no carregamento ('+loadPlates.join(', ')+'). Confira o documento antes de validar a viagem.');
-  }
-  var moveSh=ss.getSheetByName('MOVIMENTACOES_OPERACAO'),mm=ftMvpMap_(moveSh),moves=ftMvpReadRows_(moveSh),move=moves.find(function(x){return String(x.values[ftMvpCol_(mm,'ID')])===String(load.meta.movimentacaoId);});
-  if(!move)throw new Error('Movimentação de carregamento não encontrada. Não validei a viagem.');
+  var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');
+  if(!dbId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
+  var ss=SpreadsheetApp.openById(dbId),linkedLoadId=String(meta.carregamentoVinculadoId||'');
   var lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
+    // Releitura integral sob lock: nenhuma movimentação ou contador é alterado antes
+    // de validar ticket, carregamento, participação, operação e todas as colunas necessárias.
     var fresh=ftTicketOwnedRow_(session,reciboId),freshMeta=ftTicketJsonMeta_(fresh.row,fresh.map);
     if(freshMeta.viagemValidada==='SIM')return {ok:true,jaValidada:true,message:'Viagem já validada.'};
-    ftTicketCheckUniqueNumber_(map,number,reciboId);
-    // Confere novamente o carregamento pendente sob o mesmo lock da validação.
-    // Revalida o vínculo exato do carregamento dentro do lock, mesmo após redistribuição de destino.
-    load=ftTicketResolvePendingLoadForUnload_(sh,map,opId,partId,linkedLoadId,destId);
-    loadAi=load.meta.iaDados||{};
-    loadPlateText=String(loadAi.placa_veiculo||'').toUpperCase();
-    loadPlates=extractPlates(loadPlateText);
-    if(loadPlates.length&&unloadPlates.length&&!loadPlates.some(function(plate){return unloadPlates.indexOf(plate)>=0;}))throw new Error('A placa do ticket de descarga não corresponde ao carregamento pendente. Confira o documento antes de validar a viagem.');
-    move=ftMvpReadRows_(moveSh).find(function(x){return String(x.values[ftMvpCol_(mm,'ID')])===String(load.meta.movimentacaoId);});
+    if(String(fresh.row[fresh.map.TIPO_RECIBO]||'').toUpperCase()!=='DESCARGA'||String(fresh.row[fresh.map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA')throw new Error('O ticket de descarga não está mais aguardando conferência.');
+    if(!freshMeta.iaDados||String((freshMeta.iaDados||{}).tipo_documento||'').toUpperCase()!=='DESCARGA')throw new Error('Os dados de conferência do ticket foram alterados. Reabra a conferência.');
+    if((freshMeta.iaDados.precisa_complemento===true||Number(freshMeta.iaDados.confianca_geral||0)<0.8)&&freshMeta.complementoConfirmado!==true)throw new Error('A leitura possui campos duvidosos. Salve o complemento e confira o ticket antes de confirmar.');
+    var freshNumber=ftTicketNumber_(freshMeta.iaDados);
+    if(freshNumber!==number)throw new Error('O número do ticket foi alterado durante a conferência. Reabra o comprovante.');
+    ftTicketCheckUniqueNumber_(fresh.map,number,reciboId);
+
+    var load=ftTicketResolvePendingLoadForUnload_(sh,map,opId,partId,linkedLoadId,destId);
+    if(String(load.destinoId)!==destId)throw new Error('O destino deste ticket de descarga não corresponde ao carregamento original.');
+    var loadAi=load.meta.iaDados||{};
+    var loadPlateText=String(loadAi.placa_veiculo||'').toUpperCase();
+    var unloadPlateText=String(freshMeta.iaDados.placa_veiculo||'').toUpperCase();
+    // A IA pode retornar somente o cavalo no carregamento e cavalo + carreta na descarga.
+    // Compara placas individualmente; não compara a concatenação dos textos completos.
+    var extractPlates=function(value){
+      var normalized=String(value||'').replace(/[^A-Z0-9]/g,'');
+      var found=normalized.match(/[A-Z]{3}[0-9][A-Z0-9][0-9]{2}/g)||[];
+      if(!found.length&&normalized.length===7)found=[normalized];
+      return Array.from(new Set(found));
+    };
+    var loadPlates=extractPlates(loadPlateText),unloadPlates=extractPlates(unloadPlateText);
+    if(loadPlates.length&&unloadPlates.length&&!loadPlates.some(function(plate){return unloadPlates.indexOf(plate)>=0;})){
+      throw new Error('A placa do ticket de descarga não corresponde ao carregamento pendente. Confira o documento antes de validar a viagem.');
+    }
+
+    var moveSh=ss.getSheetByName('MOVIMENTACOES_OPERACAO');
+    var parts=ss.getSheetByName('PARTICIPACAO_OPERACOES');
+    var ops=ss.getSheetByName('OPERACOES');
+    if(!moveSh||!parts||!ops)throw new Error('Falta uma guia obrigatória para validar a descarga.');
+    var mm=ftMvpMap_(moveSh),pm=ftMvpMap_(parts),om=ftMvpMap_(ops);
+    var moveRequired=['ID','VIAGEM_CONCLUIDA','QUANTIDADE_VIAGENS','OBSERVACOES'];
+    var partRequired=['ID','OPERACAO_ID','VIAGENS_CONCLUIDAS'];
+    var opRequired=['ID','VIAGENS_REALIZADAS'];
+    moveRequired.forEach(function(k){if(ftMvpCol_(mm,k)===undefined)throw new Error('Coluna obrigatória ausente em MOVIMENTACOES_OPERACAO: '+k);});
+    partRequired.forEach(function(k){if(ftMvpCol_(pm,k)===undefined)throw new Error('Coluna obrigatória ausente em PARTICIPACAO_OPERACOES: '+k);});
+    opRequired.forEach(function(k){if(ftMvpCol_(om,k)===undefined)throw new Error('Coluna obrigatória ausente em OPERACOES: '+k);});
+
+    var move=ftMvpReadRows_(moveSh).find(function(x){return String(x.values[ftMvpCol_(mm,'ID')])===String(load.meta.movimentacaoId);});
     if(!move)throw new Error('Movimentação de carregamento não encontrada. Não validei a viagem.');
-    moveSh.getRange(move.row,ftMvpCol_(mm,'VIAGEM_CONCLUIDA')+1).setValue('SIM');
-    moveSh.getRange(move.row,ftMvpCol_(mm,'QUANTIDADE_VIAGENS')+1).setValue(1);
-    moveSh.getRange(move.row,ftMvpCol_(mm,'OBSERVACOES')+1).setValue('CARREGAMENTO '+String(load.meta.numeroTicket||'')+' + DESCARGA '+number+'; viagem validada');
-    var parts=ss.getSheetByName('PARTICIPACAO_OPERACOES'),pm=ftMvpMap_(parts),prows=ftMvpReadRows_(parts),part=prows.find(function(x){return String(x.values[ftMvpCol_(pm,'ID')])===partId&&String(x.values[ftMvpCol_(pm,'OPERACAO_ID')])===opId;});
+    if(String(move.values[ftMvpCol_(mm,'VIAGEM_CONCLUIDA')]||'').toUpperCase()==='SIM')throw new Error('A movimentação vinculada já está concluída. Verifique a auditoria antes de tentar novamente.');
+    var part=ftMvpReadRows_(parts).find(function(x){return String(x.values[ftMvpCol_(pm,'ID')])===partId&&String(x.values[ftMvpCol_(pm,'OPERACAO_ID')])===opId;});
     if(!part)throw new Error('Participação não encontrada para contabilizar a viagem.');
-    var pV=ftMvpCol_(pm,'VIAGENS_CONCLUIDAS');
-    parts.getRange(part.row,pV+1).setValue(ftMvpNum_(part.values[pV])+1);
-    var ops=ss.getSheetByName('OPERACOES'),om=ftMvpMap_(ops),orows=ftMvpReadRows_(ops),op=orows.find(function(x){return String(x.values[ftMvpCol_(om,'ID')])===opId;});
+    var op=ftMvpReadRows_(ops).find(function(x){return String(x.values[ftMvpCol_(om,'ID')])===opId;});
     if(!op)throw new Error('Operação não encontrada para atualizar viagens.');
-    var tripsCol=ftMvpCol_(om,'VIAGENS_REALIZADAS');
-    ops.getRange(op.row,tripsCol+1).setValue(ftMvpNum_(op.values[tripsCol])+1);
-    freshMeta.viagemValidada='SIM';freshMeta.numeroTicket=number;freshMeta.statusFluxo='VIAGEM_VALIDADA';freshMeta.validadaEm=new Date().toISOString();ftTicketSaveMeta_(sh,rn,map,freshMeta);
-    sh.getRange(rn,map.STATUS+1).setValue('VIAGEM_VALIDADA');
-    load.meta.statusFluxo='VIAGEM_VALIDADA';load.meta.ticketDescargaId=reciboId;load.meta.viagemValidada='SIM';ftTicketSaveMeta_(sh,load.rowNumber,map,load.meta);
+
+    // Pré-calcula os novos valores antes da primeira gravação.
+    var nextPartTrips=ftMvpNum_(part.values[ftMvpCol_(pm,'VIAGENS_CONCLUIDAS')])+1;
+    var nextOperationTrips=ftMvpNum_(op.values[ftMvpCol_(om,'VIAGENS_REALIZADAS')])+1;
+    var movementRow=move.row,partRow=part.row,operationRow=op.row;
+    var loadTicketNumber=String(load.meta.numeroTicket||''),nowIso=new Date().toISOString();
+
+    // Todas as verificações que poderiam rejeitar a operação já foram concluídas.
+    // O peso não é alterado nesta etapa: somente o status da viagem e seus contadores.
+    moveSh.getRange(movementRow,ftMvpCol_(mm,'VIAGEM_CONCLUIDA')+1).setValue('SIM');
+    moveSh.getRange(movementRow,ftMvpCol_(mm,'QUANTIDADE_VIAGENS')+1).setValue(1);
+    moveSh.getRange(movementRow,ftMvpCol_(mm,'OBSERVACOES')+1).setValue('CARREGAMENTO '+loadTicketNumber+' + DESCARGA '+number+'; viagem validada');
+    parts.getRange(partRow,ftMvpCol_(pm,'VIAGENS_CONCLUIDAS')+1).setValue(nextPartTrips);
+    ops.getRange(operationRow,ftMvpCol_(om,'VIAGENS_REALIZADAS')+1).setValue(nextOperationTrips);
+
+    freshMeta.viagemValidada='SIM';freshMeta.numeroTicket=number;freshMeta.statusFluxo='VIAGEM_VALIDADA';freshMeta.validadaEm=nowIso;
+    ftTicketSaveMeta_(sh,fresh.rowNumber,fresh.map,freshMeta);
+    sh.getRange(fresh.rowNumber,fresh.map.STATUS+1).setValue('VIAGEM_VALIDADA');
+    load.meta.statusFluxo='VIAGEM_VALIDADA';load.meta.ticketDescargaId=reciboId;load.meta.viagemValidada='SIM';
+    ftTicketSaveMeta_(sh,load.rowNumber,map,load.meta);
     sh.getRange(load.rowNumber,map.STATUS+1).setValue('VIAGEM_VALIDADA');
-    if(typeof auditar_==='function')auditar_(session,'TICKET_DESCARGA_VALIDOU_VIAGEM','OPERACAO',opId,'Carregamento '+String(load.meta.numeroTicket||'')+'; descarga '+number+'; viagem +1; peso não relançado.');
+    if(typeof auditar_==='function')auditar_(session,'TICKET_DESCARGA_VALIDOU_VIAGEM','OPERACAO',opId,'Carregamento '+loadTicketNumber+'; descarga '+number+'; viagem +1; peso não relançado.');
     return {ok:true,viagemValidada:true,message:'Descarga confirmada. Viagem válida e contabilizada. O peso não foi descontado novamente.'};
   }finally{lock.releaseLock();}
 }
