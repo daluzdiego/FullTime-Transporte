@@ -617,7 +617,7 @@ function testarExtracaoEstruturadaOitoDestinosFullTime() {
     'Caxias do Sul — Indústria Caxias do Sul Ltda.','Carga: Matéria-prima para indústria.','Volume: 264 toneladas.',
     'Passo Fundo — Distribuidora Passo Fundo Ltda.','Carga: Grãos ensacados.','Volume: 173 toneladas.',
     'Erechim — Autopeças Erechim Ltda.','Carga: Peças e componentes automotivos.','Volume: 115 toneladas.'
-  ].join('\n');
+  ].join('\n\n');
   var d=ftSolExtractStructuredFacts_(sample),sum=d.destinos.reduce(function(n,x){return n+ftSolNumber_(x.volume);},0);
   var evidence=d.destinos.map(function(x){return ftSolVerifyDestinationVolumeEvidence_(sample,x).valid;});
   var result={ok:d.cliente==='Transportadora Horizonte Sul Ltda.'&&d.dataColeta==='2026-12-07'&&d.destinos.length===8&&sum===1330&&evidence.every(Boolean)&&d.destinos.every(function(x){return !!x.produto;}),destinos:d.destinos.length,total:summationFix_(sum),evidenciasValidas:evidence.filter(Boolean).length,cargasIdentificadas:d.destinos.filter(function(x){return !!x.produto;}).length};
