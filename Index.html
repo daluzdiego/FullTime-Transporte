@@ -1197,12 +1197,12 @@
     }).listarSolicitacoesFullTime(authToken,100);
   }
 
-  const SOL_FIELDS_FULLTIME={cliente:'Cliente',contato:'Contato',produto:'Produto/carga',tipoCarga:'Tipo de carga',nomeOperacao:'Nome da operação',categoria:'Categoria de escala',volume:'Peso/volume total (t)',unidadeVolume:'Unidade',volumePorViagem:'Volume por viagem (t)',origem:'Origem',origemDetalhada:'Detalhes da origem',destino:'Destino',destinoDetalhado:'Detalhes do destino',dataColeta:'Data da coleta',horarioColeta:'Horário da coleta',dataEntrega:'Data de entrega',horarioEntrega:'Horário de entrega',tipoOperacao:'Tipo de operação',veiculoSolicitado:'Veículo solicitado',frequencia:'Frequência',restricoes:'Restrições',observacoes:'Observações'};
+  const SOL_FIELDS_FULLTIME={cliente:'Cliente',contato:'Contato',produto:'Produto/carga',tipoCarga:'Tipo de carga',nomeOperacao:'Nome da operação',categoria:'Categoria de escala',volume:'Peso/volume total (t)',unidadeVolume:'Unidade',volumePorViagem:'Volume por viagem (t)',origem:'Origem',origemDetalhada:'Detalhes da origem',destino:'Destino',destinoDetalhado:'Detalhes do destino',dataColeta:'Data da coleta',horarioColeta:'Horário da coleta',dataEntrega:'Data de entrega',horarioEntrega:'Horário de entrega (HH:MM)',tipoOperacao:'Tipo de operação',veiculoSolicitado:'Veículo solicitado',frequencia:'Frequência',restricoes:'Restrições',observacoes:'Observações'};
   function formatarDataSolicitacaoBR(value){const s=String(value||'').trim();if(/^\d{2}\/\d{2}\/\d{4}$/.test(s)){const m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m[3]+'-'+m[2]+'-'+m[1];}return s;}
   function normalizarDataSolicitacaoISO(value){const s=String(value||'').trim();if(!s)return '';if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;const m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return s;return m[3]+'-'+m[2]+'-'+m[1];}
   function normalizarHorarioSolicitacao(value){const s=String(value||'').trim().toLowerCase().replace(/\s/g,'');if(!s)return '';let m=s.match(/^(\d{1,2})(?:h|:00h?)$/);if(m){const h=Number(m[1]);return h>=0&&h<=23?String(h).padStart(2,'0')+':00':'';}m=s.match(/^(\d{1,2}):(\d{2})h?$/);if(m){const h=Number(m[1]),min=Number(m[2]);return h<=23&&min<=59?String(h).padStart(2,'0')+':'+String(min).padStart(2,'0'):'';}return s;}
   function abrirRevisaoSolicitacaoFullTime(id){
-    const x=solicitacoesFullTime.find(s=>s.id===id);if(!x){toast('Solicitação não encontrada. Atualize a lista.',true);return;}
+    const x=solicitacoesFullTime.find(s=>s.id===id);if(!x){toast('Solicitação não encontrada. Atualize a lista.',true);return;}if(x.podeEditar===false){toast(x.motivoBloqueio||'Solicitação antiga ou vinculada a operação inativa. Ação bloqueada.',true);return;}
     let parsed={};try{parsed=JSON.parse(x.dadosExtraidos||'{}')||{};}catch(e){}const d=parsed.dados||parsed;
     let pending=[];try{pending=JSON.parse(x.camposPendentes||'[]');}catch(e){}
     const host=document.getElementById('solAnaliseResultado');if(!host)return;
@@ -1269,6 +1269,7 @@
   async function converterSolicitacaoFullTime(id){if(!await uiConfirm('A operação será criada com os dados já aprovados.',{title:'Gerar operação',ok:'Gerar operação'}))return;google.script.run.withSuccessHandler(res=>{toast(res.message||'Operação gerada.');carregarSolicitacoesFullTime();}).withFailureHandler(err=>toast(err.message||'Falha ao gerar operação.',true)).converterSolicitacaoEmOperacaoFullTime(authToken,id);}
 
   function analisarSolicitacaoIAFullTime(id){
+    const item=solicitacoesFullTime.find(s=>s.id===id);if(item&&item.podeEditar===false){toast(item.motivoBloqueio||'Solicitação antiga ou vinculada a operação inativa. Ação bloqueada.',true);return;}
     const host=document.getElementById('solAnaliseResultado');
     if(host)host.innerHTML='<div class="notice">A IA está analisando a mensagem e verificando informações faltantes. Aguarde…</div>';
     google.script.run.withSuccessHandler(res=>{
