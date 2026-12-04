@@ -107,6 +107,7 @@ function analisarSolicitacaoIAFullTime(token, id) {
     }
   }
   if (row < 0) throw new Error('Solicitação não encontrada.');
+  ftSolEnsureEditable_(sh, columns, row);
 
   var original = String(sh.getRange(row, columns.MENSAGEM_BRUTA).getValue() || '')
     .slice(0, FT_SOL_AI.MAX_TEXT);
@@ -119,7 +120,6 @@ function analisarSolicitacaoIAFullTime(token, id) {
     '- Não invente nem complete dados ausentes. Use string vazia quando não houver informação.',
     '- Preserve números, unidades, nomes e locais como foram informados.',
     '- Não transforme "amanhã" em uma data sem uma referência de data confiável. Registre a expressão literal em dataColetaTexto e deixe dataColeta vazia.',
-    '- Identifique a quantidade de motoristas/conjuntos solicitados quando informada. Não confunda quantidade de motoristas com quantidade de viagens.',
     '- Não exija quantidade prevista de viagens na solicitação. Se volume por viagem estiver explicitamente informado, a previsão poderá ser calculada internamente; caso contrário, mantenha viagens previstas vazias.',
     '- Em operações ligadas a navio, não confunda o volume total da carga do navio com o volume contratado pela Full Time. O volume da operação deve ser somente a quantidade que a Full Time efetivamente transportará, conforme informado; se não estiver claro, deixe pendente e pergunte. Nunca deduza que toda a carga do navio pertence à operação.',
     '- Pesos de balança podem variar. Preserve o peso real informado, não exija igualdade exata com estimativas e não recomende bloquear viagem por divergência de pesagem. Sinalize diferenças para conferência humana.',
@@ -136,7 +136,7 @@ function analisarSolicitacaoIAFullTime(token, id) {
     ' "resumo": string,',
     ' "dados": {',
     '  "cliente": string, "contato": string, "produto": string, "tipoCarga": string,',
-    '  "volume": string, "unidadeVolume": string, "volumePorViagem": string, "motoristasNecessarios": string, "viagensPrevistas": string,',
+    '  "volume": string, "unidadeVolume": string, "volumePorViagem": string, "viagensPrevistas": string,',
     '  "origem": string, "origemDetalhada": string, "destino": string, "destinoDetalhado": string,',
     '  "destinos": [{"cliente": string, "local": string, "cidadeUf": string, "volume": string, "evidenciaVolume": string, "dataPrevista": string, "observacoes": string}],',
     '  "dataColetaTexto": string, "dataColeta": string, "horarioColeta": string,',
@@ -192,7 +192,7 @@ function analisarSolicitacaoIAFullTime(token, id) {
 
   var allowed = [
     'cliente', 'contato', 'produto', 'tipoCarga', 'volume', 'unidadeVolume',
-    'volumePorViagem', 'motoristasNecessarios', 'viagensPrevistas', 'origem', 'origemDetalhada',
+    'volumePorViagem', 'viagensPrevistas', 'origem', 'origemDetalhada',
     'destino', 'destinoDetalhado', 'dataColetaTexto', 'dataColeta',
     'horarioColeta', 'dataEntregaTexto', 'dataEntrega', 'horarioEntrega',
     'tipoOperacao', 'categoria', 'nomeOperacao', 'veiculoSolicitado',
