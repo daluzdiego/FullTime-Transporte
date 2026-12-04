@@ -483,7 +483,11 @@ function ftOperationHeaderMap_(sh) {
   return map;
 }
 function ftOperationAppendFullTime_(sh, data) {
-  const map = ftOperationHeaderMap_(sh);
+  let map = ftOperationHeaderMap_(sh);
+  if (map.PRODUTO_SERVICO === undefined) {
+    sh.getRange(1, sh.getLastColumn() + 1).setValue('PRODUTO_SERVICO');
+    map = ftOperationHeaderMap_(sh);
+  }
   const width = sh.getLastColumn();
   const row = new Array(width).fill('');
   Object.keys(data || {}).forEach(key => {
