@@ -125,18 +125,16 @@ function FT_substituirConvocadoPendenteFullTime(token, ofertaId, novoConjuntoId,
     // e o motorista/conjunto escolhido não volta a aparecer no restante da fila.
     if (isAutoQueue && typeof FT_AUTO_READ_ === 'function' && typeof FT_AUTO_WRITE_ === 'function') {
       const queues = FT_AUTO_READ_(), q = queues[operacaoId];
-      if (q && q.status === 'EM_ANDAMENTO') {
-        q.pendentes = (q.pendentes || []).map(id => String(id) === ofertaId ? newOfferId : id);
-        if(Array.isArray(q.destinos)){const group=q.destinos.find(g=>String(g.id)===String(old[map.DESTINO_OPERACAO_ID]||''));if(group)group.pendentes=(group.pendentes||[]).map(id=>String(id)===ofertaId?newOfferId:id);}
+      if (q && Array.isArray(q.destinos)) {
+        q.pendentes = (q.pendentes || []).filter(id => String(id) !== ofertaId);
         if (!q.pendentes.includes(newOfferId)) q.pendentes.push(newOfferId);
-        const cursor = Number(q.cursor || 0);
-        const before = (q.lista || []).slice(0, cursor);
-        const after = (q.lista || []).slice(cursor).filter(x =>
-          String(x.conjuntoId) !== novoConjuntoId && String(x.motoristaId) !== newDriverId
-        );
-        q.lista = before.concat(after);
-        q.cursor = before.length;
-        FT_AUTO_WRITE_(queues);
+        const group=q.destinos.find(g=>String(g.id)===String(old[map.DESTINO_OPERACAO_ID]||''));
+        if(group){
+          group.pendentes=(group.pendentes||[]).filter(id=>String(id)!==ofertaId);
+          if(!group.pendentes.includes(newOfferId))group.pendentes.push(newOfferId);
+        }
+        q.status='EM_ANDAMENTO';delete q.concluidaEm;delete q.motivoConclusao;
+        FT_AUTO_WRITE_(queues);FT_AUTO_TRIGGER_();
       }
     }
 
@@ -241,9 +239,14 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
     const fields={ID:id,CRIADO_EM:now,OPERACAO_ID:operacaoId,CONJUNTO_ID:conjuntoId,MOTORISTA_ID:driverId,STATUS_PARTICIPACAO:'OFERTADA',INICIO_EM:'',SAIDA_EM:'',RETORNO_EM:'',TONELADAS_MOVIMENTADAS:0,VIAGENS_CONCLUIDAS:0,MOTIVO:motivo,REGISTRADO_POR:session.login||'ADMIN',OFERTADA_EM:now,RESPONDIDA_EM:'',EXPIRA_EM:new Date(now.getTime()+(typeof FT_AUTO_TTL_==='number'?FT_AUTO_TTL_:6*60*60*1000)),ORIGEM_OFERTA:'PAINEL_ADMIN_MANUAL',OBSERVACOES_OFERTA:motivo,DATA_OPERACAO_OFERTA:op[oi.DATA_OPERACAO],HORARIO_OPERACAO_OFERTA:op[oi.JANELA_INICIO],JANELA_FIM_OFERTA:op[oi.JANELA_FIM],DESTINO_OPERACAO_ID:destinoId,DESTINO_OPERACAO_NOME:[String(dest[dm.CLIENTE_DESTINO]||''),String(dest[dm.LOCAL_ENTREGA]||'')].filter(Boolean).join(' — ')};
     Object.keys(fields).forEach(k=>FT_CONV_set_(row,map,k,fields[k]));
     sh.appendRow(row);
-    if(queue&&queue.status==='EM_ANDAMENTO'&&Array.isArray(queue.destinos)){
+    if(queue&&Array.isArray(queue.destinos)){
       const group=queue.destinos.find(g=>String(g.id)===destinoId);
-      if(group){group.pendentes=group.pendentes||[];group.pendentes.push(id);queue.pendentes=queue.pendentes||[];queue.pendentes.push(id);FT_AUTO_WRITE_(queues);}
+      if(group){
+        group.pendentes=group.pendentes||[];if(!group.pendentes.includes(id))group.pendentes.push(id);
+        queue.pendentes=queue.pendentes||[];if(!queue.pendentes.includes(id))queue.pendentes.push(id);
+        queue.status='EM_ANDAMENTO';delete queue.concluidaEm;delete queue.motivoConclusao;
+        FT_AUTO_WRITE_(queues);FT_AUTO_TRIGGER_();
+      }
     }
     if(typeof FT_AUTO_AGENDAR_LEMBRETES_EMAIL_==='function')FT_AUTO_AGENDAR_LEMBRETES_EMAIL_();
     FT_CONV_appendEvent_({tipo:'OFERTA_MANUAL_CRIADA',operacaoId:operacaoId,motoristaId:driverId,conjuntoId:conjuntoId,anterior:'',nova:'OFERTADA',motivo:motivo,autor:session.login||'ADMIN',ofertaId:id});
