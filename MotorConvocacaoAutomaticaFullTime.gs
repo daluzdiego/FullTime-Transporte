@@ -168,7 +168,7 @@ function FT_AUTO_VALIDAR_AJUSTE_VAGAS_(anterior,novo,aceitas,pendentes){
 /**
  * Ajusta vagas por destino durante a fila ativa/concluída.
  * Aumentos reaproveitam candidatos ainda não chamados e só depois consultam novos elegíveis.
- * Reduções nunca cancelam aceites nem ofertas que aguardam resposta.
+ * Reduções preservam aceites e cancelam, com histórico, somente ofertas pendentes excedentes.
  */
 function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
  const session=obterSessao_(token);exigirAdmin_(session);data=data||{};
@@ -177,7 +177,7 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
  const lock=LockService.getScriptLock();lock.waitLock(20000);
  let result;
  try{
-  const all=FT_AUTO_READ_(),q=all[opId];
+  const all=FT_AUTO_READ_(),q=all[opId],oldQueue=JSON.parse(JSON.stringify(all));
   if(!q||!Array.isArray(q.destinos)||!q.destinos.length)throw new Error('Esta operação ainda não possui uma fila por destino. Inicie a escala inicial primeiro.');
   const os=getSheet_('OPERACOES'),om=FT_AUTO_MAP_(os),opRows=os.getDataRange().getValues(),op=opRows.slice(1).find(r=>String(r[om.ID]||'')===opId);
   if(!op||!['ABERTA','EM_ANDAMENTO'].includes(String(op[om.STATUS]||'').trim().toUpperCase()))throw new Error('Somente operações ABERTAS ou EM_ANDAMENTO podem ter vagas ajustadas.');
@@ -245,7 +245,6 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
     if(add>0)throw new Error('Não foi possível completar a fila adicional do destino '+g.nome+'. Nenhuma convocação foi enviada.');
    });
   }
-  const oldQueue=JSON.parse(JSON.stringify(all));
   const quotaSnapshots=candidatesByGroup.map(x=>({row:x.dest.row,old:x.dest.values[dmap.MOTORISTAS_NECESSARIOS]}));
   const cancellationSnapshots=[];
   candidatesByGroup.forEach(x=>{
@@ -287,7 +286,7 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
   cancellationSnapshots.forEach(x=>{
    if(typeof FT_CONV_appendEvent_==='function')FT_CONV_appendEvent_({tipo:'OFERTA_CANCELADA_REDUCAO_VAGAS',operacaoId:opId,motoristaId:x.motoristaId,conjuntoId:x.conjuntoId,anterior:'OFERTADA',nova:'CANCELADA_REDUCAO_VAGAS',motivo:'Vaga removida pelo administrador antes do aceite.',autor:session.login||'ADMIN',ofertaId:x.ofertaId});
   });
-  result={ok:true,vagas:total,destinos:q.destinos.map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas,aceitas:g.aceitas||0,pendentes:(g.pendentes||[]).length,filaRestante:Math.max(0,(g.lista||[]).length-Number(g.cursor||0))})),message:'Planejamento atualizado. Aceites e convocações pendentes foram preservados; aumentos adicionam candidatos à fila do destino.'};
+  result={ok:true,vagas:total,destinos:q.destinos.map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas,aceitas:g.aceitas||0,pendentes:(g.pendentes||[]).length,filaRestante:Math.max(0,(g.lista||[]).length-Number(g.cursor||0))})),message:'Planejamento atualizado. Aceites foram preservados; ofertas pendentes excedentes foram canceladas somente quando necessário para reduzir vagas. Aumentos adicionam candidatos à fila do destino.'};
  }finally{lock.releaseLock();}
  const processed=FT_processarFilasConvocacaoAutomatica();
  result.ofertasIniciais=processed.ofertasCriadas||0;
