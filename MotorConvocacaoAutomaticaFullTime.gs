@@ -262,6 +262,11 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
  }finally{lock.releaseLock();}
  const processed=FT_processarFilasConvocacaoAutomatica();
  result.ofertasIniciais=processed.ofertasCriadas||0;
+ const latest=FT_AUTO_READ_()[opId];
+ if(latest){
+  result.status=latest.status;
+  result.destinos=(latest.destinos||[]).map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas,aceitas:g.aceitas||0,pendentes:(g.pendentes||[]).length,filaRestante:Math.max(0,(g.lista||[]).length-Number(g.cursor||0))}));
+ }
  return result;
 }
 
