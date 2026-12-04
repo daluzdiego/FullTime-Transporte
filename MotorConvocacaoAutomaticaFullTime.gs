@@ -280,6 +280,20 @@ function FT_TESTAR_AJUSTE_VAGAS_POR_DESTINO_(){
  Logger.log('FT_TESTE_AJUSTE_VAGAS_DESTINO '+JSON.stringify(result));return result;
 }
 
+/** Executa somente testes puros da escala; não acessa planilhas, não cria ofertas e não envia mensagens. */
+function FT_EXECUTAR_TESTES_PUROS_ESCALA_DESTINO_(){
+ const tests=[
+  FT_TESTAR_DISTRIBUICAO_ESCALA_POR_DESTINO_(),
+  FT_TESTAR_AJUSTE_VAGAS_POR_DESTINO_(),
+  testarRegraEdicaoConvocacaoFullTime(),
+  testarRegrasMvpDestinosFullTime()
+ ];
+ const result={ok:tests.every(t=>t&&t.ok===true),modo:'SOMENTE_TESTES_PUROS_SEM_PLANILHA_SEM_CONVOCACAO_SEM_EMAIL',testes:tests};
+ Logger.log('FT_RESULTADO_TESTES_PUROS_ESCALA_DESTINO '+JSON.stringify(result));
+ if(!result.ok)throw new Error('Um ou mais testes puros da escala por destino falharam: '+JSON.stringify(result));
+ return result;
+}
+
 /** Reconcilia fila persistida com o estado efetivo das ofertas na planilha. */
 function FT_AUTO_RECONCILIAR_FILA_(opId,q){
  const sh=getSheet_('PARTICIPACAO_OPERACOES'),m=FT_AUTO_prepararCabecalhosDestino_(sh),rows=sh.getDataRange().getValues(),agenda=FT_AUTO_agendaAtual_(opId);
