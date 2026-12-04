@@ -98,6 +98,7 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
  try{
   const all=FT_AUTO_READ_();
   if(all[opId]?.status==='EM_ANDAMENTO'){FT_AUTO_RECONCILIAR_FILA_(opId,all[opId]);if(all[opId]?.status==='EM_ANDAMENTO')throw new Error('Já existe uma convocação ativa para esta operação.');FT_AUTO_WRITE_(all);}
+  const previousQueues=JSON.parse(JSON.stringify(all));
   const os=getSheet_('OPERACOES'),om=FT_AUTO_MAP_(os),or=os.getDataRange().getValues(),op=or.slice(1).find(r=>String(r[om.ID])===opId);
   if(!op||String(op[om.STATUS]||'').toUpperCase()!=='ABERTA')throw new Error('A escala inicial só pode ser definida para uma operação com status ABERTA.');
   const ds=getSheet_('DESTINOS_OPERACAO'),dm=FT_AUTO_MAP_(ds);
@@ -145,6 +146,7 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
    FT_AUTO_WRITE_(all);FT_AUTO_TRIGGER_();
   }catch(saveError){
    quotaSnapshots.forEach(x=>{if(x.row>1)ds.getRange(x.row,dmap.MOTORISTAS_NECESSARIOS+1).setValue(x.old);});
+   try{FT_AUTO_WRITE_(previousQueues);}catch(rollbackError){console.error('Falha ao restaurar fila anterior: '+rollbackError.message);}
    throw new Error('Não foi possível salvar a fila da escala. As vagas anteriores foram restauradas. '+saveError.message);
   }
  }finally{lock.releaseLock();}
