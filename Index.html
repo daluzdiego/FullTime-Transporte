@@ -310,7 +310,7 @@
       <div class="sidebar-bottom"><div class="user-line"><div class="avatar" id="avatar">D</div><div class="user-meta"><strong id="sideUser">Administrador</strong><span id="sideRole">Administrador</span></div><button class="icon-btn" title="Sair" onclick="logout()">↪</button></div></div>
     </aside>
     <main class="main">
-      <header class="topbar"><div class="top-heading"><button class="menu-toggle" id="menuToggle" type="button" onclick="toggleMobileNav()" aria-label="Abrir menu" aria-expanded="false"><span></span><span></span><span></span></button><div><div class="top-title" id="topTitle">Visão geral</div><div class="small muted" id="topSubtitle">Resumo da operação</div></div></div><div class="top-right"><div class="center-top-meta hidden" id="centerTopMeta"><strong>Centro de Operações</strong><span class="center-live"><i></i> AO VIVO</span><small>Última atualização: <span id="centerTopLastUpdated">Carregando…</span></small></div><div class="today" id="today"></div><button class="btn btn-secondary" onclick="logout()">Sair</button></div></header>
+      <header class="topbar"><div class="top-heading"><button class="menu-toggle" id="menuToggle" type="button" onclick="toggleMobileNav()" aria-label="Abrir menu" aria-expanded="false"><span></span><span></span><span></span></button><div><div class="top-title" id="topTitle">Visão geral</div><div class="small muted" id="topSubtitle">Resumo da operação</div></div></div><div class="top-right"><div class="center-top-meta hidden" id="centerTopMeta"><strong>Centro de Operações</strong><span class="center-live"><i></i> AO VIVO</span><small>Última atualização: <span id="centerTopLastUpdated">Carregando…</span></small></div><div class="today" id="today"></div><button id="btnDiagnosticoDestinos" class="btn btn-secondary hidden" type="button" onclick="executarDiagnosticoDestinosUI()">Diagnóstico destinos</button><button class="btn btn-secondary" onclick="logout()">Sair</button></div></header>
       <div class="content" id="content"></div>
     </main>
   </section>
@@ -371,6 +371,27 @@
     }).withFailureHandler(err=>{btn.disabled=false;btn.innerHTML='Entrar <span>→</span>';setLoginError(err.message||'Não foi possível entrar.');}).loginFullTime(document.getElementById('login').value,document.getElementById('password').value);
   }
   function setLoginError(msg){document.getElementById('loginError').textContent=msg;}
+  function executarDiagnosticoDestinosUI(){
+    if(String(currentUser?.perfil||'').toUpperCase()!=='ADMIN'){toast('Acesso restrito a administradores.',true);return;}
+    if(!authToken){toast('Sessão não encontrada. Entre novamente no sistema.',true);return;}
+    const operacaoId=window.prompt('Informe o ID da operação de HOMOLOGAÇÃO para diagnosticar:');
+    if(operacaoId===null)return;
+    if(!String(operacaoId).trim()){toast('Informe o ID da operação.',true);return;}
+    const btn=document.getElementById('btnDiagnosticoDestinos');
+    if(btn){btn.disabled=true;btn.textContent='Analisando…';}
+    google.script.run.withSuccessHandler(res=>{
+      if(btn){btn.disabled=false;btn.textContent='Diagnóstico destinos';}
+      console.info('FT_DIAGNOSTICO_DISTRIBUICAO_REAL_DESTINOS',res);
+      toast('Diagnóstico concluído. Resultado disponível no Console (F12).');
+      window.alert(JSON.stringify(res,null,2));
+    }).withFailureHandler(err=>{
+      if(btn){btn.disabled=false;btn.textContent='Diagnóstico destinos';}
+      const msg=String(err&&err.message||err||'Falha no diagnóstico.');
+      console.error('FT_DIAGNOSTICO_DESTINOS_ERRO',msg);
+      toast(msg,true);
+    }).FT_DIAGNOSTICAR_DISTRIBUICAO_REAL_DESTINOS(authToken,String(operacaoId).trim());
+  }
+
   function showForgotPassword(){document.getElementById('recoveryEmail').value=document.getElementById('login').value||'';document.getElementById('recoveryFeedback').textContent='';document.getElementById('forgotPasswordModal').classList.remove('hidden');}
   function closeForgotPassword(){document.getElementById('forgotPasswordModal').classList.add('hidden');}
   function requestPasswordReset(ev){ev.preventDefault();const out=document.getElementById('recoveryFeedback');out.textContent='Enviando…';google.script.run.withSuccessHandler(r=>{out.textContent=r.message;}).withFailureHandler(e=>{out.textContent=e.message||'Não foi possível solicitar a recuperação.';}).solicitarRecuperacaoSenhaFullTime(document.getElementById('recoveryEmail').value);}
@@ -393,6 +414,8 @@
     }
     showAppShell();
     const isDriver=perfil==='MOTORISTA';
+    const diagBtn=document.getElementById('btnDiagnosticoDestinos');
+    if(diagBtn)diagBtn.classList.toggle('hidden',perfil!=='ADMIN');
     currentPage=isDriver?'portalMotorista':'centro';
     const onSuccess=data=>{
         const received=isDriver?data:parsePainelResponse(data);
@@ -507,7 +530,7 @@
         const openDetails=document.querySelector('[id^="details-row-"][style*="table-row"]');
         const openDetailsId=openDetails?openDetails.id.replace('details-row-',''):'';
         const openDetailsHtml=openDetails?document.getElementById('details-content-'+openDetailsId)?.innerHTML||'':'';
-        const openSlotsValue=openDetailsId?document.getElementById('auto-slots-'+openDetailsId)?.value:null;
+        const openDestinationValues=openDetailsId?Array.from(document.querySelectorAll('#destination-scale-plan-'+CSS.escape(openDetailsId)+' [data-destino-vagas]')).map(input=>[input.getAttribute('data-destino-vagas'),input.value]):[];
         const actionPanel=document.getElementById('operacaoActionPanel');
         const actionHtml=actionPanel?actionPanel.innerHTML:'';
         renderPage('operacoes');
@@ -519,8 +542,7 @@
             restoredRow.style.display='table-row';
             restoredContent.innerHTML=openDetailsHtml;
             if(restoredButton)restoredButton.textContent='FECHAR DETALHES';
-            const slots=document.getElementById('auto-slots-'+openDetailsId);
-            if(slots&&openSlotsValue!==null)slots.value=openSlotsValue;
+            openDestinationValues.forEach(([destinoId,value])=>{const input=restoredContent.querySelector('[data-destino-vagas="'+CSS.escape(destinoId)+'"]');if(input)input.value=value;});
           }
         }
         const currentActionPanel=document.getElementById('operacaoActionPanel');
@@ -630,7 +652,7 @@
       const events=Array.isArray(o.eventos)?o.eventos:[];
       const eventHtml=events.length?events.map(eventLine).join(''):'<div class="muted small" style="padding-top:8px">Sem evento complementar registrado. Os dados da participação permanecem no histórico.</div>';
       const responseInfo=o.respondidaEm?'<div><strong>Decisão registrada</strong><div>'+dateTime(o.respondidaEm)+'</div></div>':'';
-      return '<div class="panel" style="margin-bottom:14px"><div class="panel-head"><div><h2>'+esc(op.nome||('Operação '+(o.operacaoId||'')))+'</h2><div class="muted small">'+esc(op.cliente||'')+' · Convite: '+dateTime(o.ofertadaEm||o.criadaEm)+'</div></div><span class="badge '+badgeTone+'">'+esc(statusLabel)+'</span></div><div class="panel-body"><div class="grid-two"><div><strong>Origem</strong><div>'+esc(op.origem||'—')+'</div></div><div><strong>Destino</strong><div>'+esc(op.destino||'—')+'</div></div><div><strong>Data da operação</strong><div>'+esc(formatDate(op.data))+'</div></div><div><strong>Produto / material</strong><div>'+esc(op.produto||'—')+'</div></div><div><strong>Distância</strong><div>'+esc(op.distanciaKm||'—')+(op.distanciaKm?' km':'')+'</div></div><div><strong>Entrega até</strong><div>'+esc(formatDate(op.dataEntrega)||'—')+'</div></div><div><strong>Janela</strong><div>'+esc(op.janelaInicio||'—')+' até '+esc(op.janelaFim||'—')+'</div></div><div><strong>Volume da operação</strong><div>'+esc(op.volume||0)+' t</div></div><div><strong>Prazo para resposta</strong><div>'+dateTime(o.expiraEm)+'</div></div>'+responseInfo+'</div>'+(o.observacoes?'<p class="notice" style="margin-top:14px">'+esc(o.observacoes)+'</p>':'')+(isPending?'<div class="form-actions"><button class="btn btn-primary" onclick="responderOfertaPortal(\''+esc(o.id)+'\',\'ACEITA\')">Aceitar oferta</button><button class="btn btn-secondary" onclick="responderOfertaPortal(\''+esc(o.id)+'\',\'RECUSADA\')">Recusar</button></div>':'')+'<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;color:var(--blue-dark)">Ver histórico deste convite ('+events.length+' eventos)</summary><div style="padding-top:10px">'+eventHtml+'</div></details></div></div>';
+      return '<div class="panel" style="margin-bottom:14px"><div class="panel-head"><div><h2>'+esc(op.nome||('Operação '+(o.operacaoId||'')))+'</h2><div class="muted small">'+esc(op.cliente||'')+' · Convite: '+dateTime(o.ofertadaEm||o.criadaEm)+'</div></div><span class="badge '+badgeTone+'">'+esc(statusLabel)+'</span></div><div class="panel-body"><div class="grid-two"><div><strong>Origem</strong><div>'+esc(op.origem||'—')+'</div></div><div><strong>Destino designado</strong><div>'+esc(o.destinoOperacaoNome||op.destino||'—')+'</div></div><div><strong>Data da operação</strong><div>'+esc(formatDate(op.data))+'</div></div><div><strong>Produto / material</strong><div>'+esc(op.produto||'—')+'</div></div><div><strong>Distância</strong><div>'+esc(op.distanciaKm||'—')+(op.distanciaKm?' km':'')+'</div></div><div><strong>Entrega até</strong><div>'+esc(formatDate(op.dataEntrega)||'—')+'</div></div><div><strong>Janela</strong><div>'+esc(op.janelaInicio||'—')+' até '+esc(op.janelaFim||'—')+'</div></div><div><strong>Volume da operação</strong><div>'+esc(op.volume||0)+' t</div></div><div><strong>Prazo para resposta</strong><div>'+dateTime(o.expiraEm)+'</div></div>'+responseInfo+'</div>'+(o.observacoes?'<p class="notice" style="margin-top:14px">'+esc(o.observacoes)+'</p>':'')+(isPending?'<div class="form-actions"><button class="btn btn-primary" onclick="responderOfertaPortal(\''+esc(o.id)+'\',\'ACEITA\')">Aceitar oferta</button><button class="btn btn-secondary" onclick="responderOfertaPortal(\''+esc(o.id)+'\',\'RECUSADA\')">Recusar</button></div>':'')+'<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;color:var(--blue-dark)">Ver histórico deste convite ('+events.length+' eventos)</summary><div style="padding-top:10px">'+eventHtml+'</div></details></div></div>';
     };
     const standalone=orphanEvents.length?'<div class="panel" style="margin-top:18px"><div class="panel-head"><h2>Outros eventos do seu histórico</h2></div><div class="panel-body">'+orphanEvents.map(e=>'<div style="padding:9px 0;border-bottom:1px solid var(--line)"><strong>'+esc(eventLabel(e))+'</strong><div class="muted small">'+dateTime(e.dataHora)+' · '+esc(e.operacao?.nome||e.operacaoId||'Operação não identificada')+'</div>'+(e.motivo?'<div class="small">'+esc(e.motivo)+'</div>':'')+'</div>').join('')+'</div></div>':'';
     return '<div class="page-head"><div><h1>Painel de Convocações</h1><p>Olá, '+esc(currentUser?.nome||'motorista')+'. Aqui estão todos os convites e decisões vinculados ao seu cadastro.</p></div><div class="head-actions"><button class="btn btn-secondary" onclick="atualizarPortalMotorista()">↻ Atualizar</button></div></div>'+
@@ -705,12 +727,12 @@
       const label=st==='EM_VIAGEM'?'Em viagem':st==='SAIU'?'Em deslocamento':st==='ATIVO'?'Escalado':st.replace(/_/g,' ').toLowerCase();
       const cls=['EM_VIAGEM','SAIU'].includes(st)?'is-active':st==='ATIVO'?'is-waiting':'';
       const last=s.ultimaAtualizacao||s.saida||s.retorno||'—';
-      return '<tr><td><strong>♙ '+esc(s.motorista||'Motorista não identificado')+'</strong></td><td>'+esc(o.nome||'—')+'</td><td>'+esc(s.conjuntoId||'—')+'</td><td><span class="center-op-status '+cls+'">'+esc(label)+'</span></td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+esc(last)+'</td></tr>';
-    }).join(''):'<tr><td colspan="6" class="muted">Nenhum motorista com participação ativa nesta operação.</td></tr>';
+      return '<tr><td><strong>♙ '+esc(s.motorista||'Motorista não identificado')+'</strong></td><td>'+esc(o.nome||'—')+'</td><td>'+esc(s.conjuntoId||'—')+'</td><td><span class="center-op-status '+cls+'">'+esc(label)+'</span></td><td>'+esc(s.destinoOperacaoNome||'—')+'</td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+esc(last)+'</td></tr>';
+    }).join(''):'<tr><td colspan="7" class="muted">Nenhum motorista com participação ativa nesta operação.</td></tr>';
     const canClose=!!o.sugestaoConclusao;
-    const canStart=status==='ABERTA'&&drivers.some(s=>String(s.status||'').toUpperCase()==='ATIVO');
+    const canStart=status==='ABERTA'&&drivers.some(s=>['ATIVO','ACEITA'].includes(String(s.status||'').toUpperCase()));
     const actions='<div class="center-op-actions">'+(status==='ABERTA'?'<button class="btn btn-primary" '+(canStart?'':'disabled title="Confirme a escala de pelo menos um motorista antes de iniciar."')+' onclick="event.stopPropagation();iniciarOperacaoCentro(\''+esc(o.id)+'\')">▶ Iniciar operação</button>':'')+'<button class="btn btn-secondary" '+(canClose?'':'disabled title="Saldo, viagens e participações ainda possuem pendências."')+' onclick="event.stopPropagation();confirmarConclusaoCentro(\''+esc(o.id)+'\')">Encerrar operação</button></div>';
-    return '<tr class="center-op-row '+(running?'is-running':'')+'" data-op-row="'+esc(o.id)+'" onclick="alternarDetalhesOperacaoCentro(\''+esc(o.id)+'\')" aria-expanded="false"><td><button class="center-op-toggle" type="button" tabindex="-1"><span class="chevron">▶</span>'+esc(o.nome||'Operação')+'</button></td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+drivers.length+'</td><td class="center-op-progress-cell"><div class="center-op-progress-line"><strong>'+esc(num(o.viagensRealizadas))+' / '+esc(num(o.viagensPrevistas))+'</strong><span>'+pct.toFixed(0)+'%</span></div><div class="center-progress-track"><div class="center-progress-fill" style="width:'+pct.toFixed(1)+'%"></div></div><span class="muted small">'+esc(num(o.viagensPrevistas-o.viagensRealizadas))+' viagens pendentes</span></td><td><strong>'+esc(num(o.toneladasMovimentadas))+' / '+esc(num(o.volumeTotal))+' TON</strong><div class="muted small">Saldo: '+esc(num(o.saldo))+' TON</div></td><td><span class="center-op-status '+statusClass+'">'+esc(statusLabel)+'</span></td></tr><tr class="center-op-detail-row" data-op-detail="'+esc(o.id)+'" hidden><td colspan="6"><div class="center-op-driver-panel"><h3>♙ Motoristas da operação ('+drivers.length+')</h3><div class="table-wrap"><table class="center-op-driver-table"><thead><tr><th>Motorista</th><th>Operação</th><th>Conjunto</th><th>Situação atual</th><th>Origem / Destino</th><th>Última atualização</th></tr></thead><tbody>'+driverRows+'</tbody></table></div>'+actions+'</div></td></tr>';
+    return '<tr class="center-op-row '+(running?'is-running':'')+'" data-op-row="'+esc(o.id)+'" onclick="alternarDetalhesOperacaoCentro(\''+esc(o.id)+'\')" aria-expanded="false"><td><button class="center-op-toggle" type="button" tabindex="-1"><span class="chevron">▶</span>'+esc(o.nome||'Operação')+'</button></td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+drivers.length+'</td><td class="center-op-progress-cell"><div class="center-op-progress-line"><strong>'+esc(num(o.viagensRealizadas))+' / '+esc(num(o.viagensPrevistas))+'</strong><span>'+pct.toFixed(0)+'%</span></div><div class="center-progress-track"><div class="center-progress-fill" style="width:'+pct.toFixed(1)+'%"></div></div><span class="muted small">'+esc(num(o.viagensPrevistas-o.viagensRealizadas))+' viagens pendentes</span></td><td><strong>'+esc(num(o.toneladasMovimentadas))+' / '+esc(num(o.volumeTotal))+' TON</strong><div class="muted small">Saldo: '+esc(num(o.saldo))+' TON</div></td><td><span class="center-op-status '+statusClass+'">'+esc(statusLabel)+'</span></td></tr><tr class="center-op-detail-row" data-op-detail="'+esc(o.id)+'" hidden><td colspan="6"><div class="center-op-driver-panel"><h3>♙ Motoristas da operação ('+drivers.length+')</h3><div class="table-wrap"><table class="center-op-driver-table"><thead><tr><th>Motorista</th><th>Operação</th><th>Conjunto</th><th>Situação atual</th><th>Destino designado</th><th>Origem / Destino</th><th>Última atualização</th></tr></thead><tbody>'+driverRows+'</tbody></table></div>'+actions+'</div></td></tr>';
   }
   function alternarDetalhesOperacaoCentro(id){
     const row=document.querySelector('[data-op-row="'+CSS.escape(String(id))+'"]');
@@ -1283,12 +1305,12 @@
     const called=rows.filter(r=>calledByDriver[String(r.driverId||'')]),eligible=rows.filter(r=>r.eligible&&!calledByDriver[String(r.driverId||'')]);
     const state=ftCandidatosPaginacao[id]||{page:1,q:'',status:'',modo};state.modo=modo;ftCandidatosPaginacao[id]=state;
     const source=modo==='convocados'?called:rows;
-    const statusLabel=st=>({OFERTADA:'AGUARDANDO RESPOSTA',ACEITA:'ACEITOU',ATIVO:'ESCALA CONFIRMADA',RECUSADA:'RECUSOU',EXPIRADA:'PRAZO ENCERRADO',NAO_RESPONDEU:'SEM RESPOSTA · 2H',CANCELADA_REPROGRAMACAO:'CANCELADA POR REPROGRAMAÇÃO'}[st]||st);
+    const statusLabel=st=>({OFERTADA:'AGUARDANDO RESPOSTA',ACEITA:'ACEITOU',ATIVO:'ESCALA CONFIRMADA',RECUSADA:'RECUSOU',EXPIRADA:'PRAZO ENCERRADO',NAO_RESPONDEU:'SEM RESPOSTA · 6H',CANCELADA_REPROGRAMACAO:'CANCELADA POR REPROGRAMAÇÃO'}[st]||st);
     const getStatus=r=>{const p=calledByDriver[String(r.driverId||'')];return p?String(p.camposPorNome?.STATUS_PARTICIPACAO||p.campos?.[3]||'').trim().toUpperCase():(r.eligible?'APTO':'PENDENTE');};
     const line=r=>{
       const p=calledByDriver[String(r.driverId||'')],st=getStatus(r),invited=!!p,tone=st==='OFERTADA'?'background:#fff8e9;':'';
       const badge=invited?'<span class="badge '+(st==='ACEITA'||st==='ATIVO'?'badge-active':st==='RECUSADA'||st==='EXPIRADA'||st==='NAO_RESPONDEU'||st==='CANCELADA_REPROGRAMACAO'?'badge-danger':'badge-pending')+'">'+esc(statusLabel(st))+'</span>':r.eligible?'<span class="badge badge-active">APTO</span>':'<span class="badge badge-pending">'+esc(r.statusElegibilidade||'PENDENTE')+'</span>';
-      return '<tr style="'+tone+'"><td>'+esc(r.driverName||'Motorista não identificado')+'</td><td>'+esc(r.capacity)+' t</td><td>'+badge+'</td><td>'+esc(invited?(p.campos?.[10]||p.campos?.[11]||'Convocação registrada'):(r.motivosElegibilidade||[]).join(' · ')||'Apto para convocação')+'</td></tr>';
+      return '<tr style="'+tone+'"><td>'+esc(r.driverName||'Motorista não identificado')+'</td><td>'+esc(r.capacity)+' t</td><td>'+badge+'</td><td>'+esc(invited?(p.camposPorNome?.DESTINO_OPERACAO_NOME||p.campos?.[10]||p.campos?.[11]||'Convocação registrada'):(r.motivosElegibilidade||[]).join(' · ')||'Apto para convocação')+'</td></tr>';
     };
     const q=String(state.q||'').toLowerCase(),stFilter=String(state.status||'');
     const filtered=source.filter(r=>(!q||String(r.driverName||'').toLowerCase().includes(q))&&(!stFilter||getStatus(r)===stFilter));
@@ -1321,7 +1343,7 @@
     const root=document.getElementById('details-content-'+id);if(!root)return;
     root.querySelectorAll('[data-op-tab]').forEach(b=>b.classList.toggle('active',b.dataset.opTab===tab));
     root.querySelectorAll('[data-op-panel]').forEach(p=>p.classList.toggle('hidden',p.dataset.opPanel!==tab));
-    if(tab==='escala'&&ftCandidatosOperacaoCache[id])renderListaCandidatosOperacao(id,'todos');
+    if(tab==='escala'){carregarPlanoEscalaPorDestino(id);if(ftCandidatosOperacaoCache[id])renderListaCandidatosOperacao(id,'todos');}
     if(tab==='equipe')renderEquipeOperacao(id);
     if(tab==='viagens')renderViagensOperacao(id);
     if(tab==='pesagens')renderPesagensOperacao(id);
@@ -1330,22 +1352,43 @@
   }
   function renderEquipeOperacao(id){
     const host=document.getElementById('op-equipe-'+id);if(!host)return;
+    host.innerHTML='<div class="empty">Carregando equipe e destinos da operação…</div>';
+    google.script.run.withSuccessHandler(destinos=>renderEquipeOperacaoComDestinos(id,Array.isArray(destinos)?destinos:[]))
+      .withFailureHandler(err=>{if(host)host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível carregar os destinos da equipe.')+'</div>';})
+      .listarDestinosOperacaoFullTime(authToken,id);
+  }
+  function renderEquipeOperacaoComDestinos(id,destinations){
+    const host=document.getElementById('op-equipe-'+id);if(!host)return;
     const parts=(dashboard?.participacoesOperacoes||[]).filter(p=>String(p.campos?.[0]||'')===String(id));
     const sets=dashboard?.conjuntos||[],drivers=dashboard?.motoristas||[],candidates=(ftCandidatosOperacaoCache[id]||[]).filter(x=>x.eligible===true);
     const label=(rows,key)=>{const x=rows.find(r=>String(r.id)===String(key));return x?String(x.campos?.[0]||x.nome||key):key||'—';};
-    host.innerHTML=parts.length?'<div class="table-wrap"><table class="ops-inner-table"><thead><tr><th>Motorista</th><th>Conjunto</th><th>Status</th><th>Viagens concluídas</th><th>Toneladas</th><th>Gestão da convocação</th></tr></thead><tbody>'+parts.map(p=>{
-      const status=String(p.campos?.[3]||'').toUpperCase(),offerId=String(p.id||''),currentSet=String(p.campos?.[1]||'');
+    const destinationOptions=destinations.filter(d=>Number(d.motoristasNecessarios||0)>0).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.cliente+' — '+d.local)+' ('+Number(d.motoristasNecessarios)+' vagas)</option>').join('');
+    const destinationName=p=>p.camposPorNome?.DESTINO_OPERACAO_NOME||destinations.find(d=>String(d.id)===String(p.camposPorNome?.DESTINO_OPERACAO_ID))?.local||'Destino não definido';
+    host.innerHTML=parts.length?'<div class="table-wrap"><table class="ops-inner-table"><thead><tr><th>Motorista</th><th>Conjunto</th><th>Destino</th><th>Status</th><th>Viagens concluídas</th><th>Toneladas</th><th>Gestão da convocação</th></tr></thead><tbody>'+parts.map(p=>{
+      const status=String(p.camposPorNome?.STATUS_PARTICIPACAO||p.campos?.[3]||'').toUpperCase(),offerId=String(p.id||''),currentSet=String(p.camposPorNome?.CONJUNTO_ID||p.campos?.[1]||''),currentDestination=String(p.camposPorNome?.DESTINO_OPERACAO_ID||'');
       const options=candidates.filter(x=>String(x.id)!==currentSet).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.driverName||x.id)+' · '+esc(x.id)+'</option>').join('');
       const canReplace=['OFERTADA','RECUSADA','NAO_RESPONDEU','EXPIRADA'].includes(status);
-      const action=canReplace&&offerId&&options
-        ?'<div style="display:flex;gap:6px;min-width:280px;flex-wrap:wrap"><select id="replace-set-'+esc(offerId)+'" aria-label="Novo conjunto convocado"><option value="">Selecionar substituto</option>'+options+'</select><button class="btn btn-secondary" type="button" onclick="substituirConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Substituir</button>'+(status==='OFERTADA'?'<button class="btn btn-danger" type="button" onclick="retirarConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Retirar</button>':'')+'</div>'
-        :canReplace?'Sem substituto elegível disponível no momento':(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(status)?'Bloqueado após confirmação do motorista':'—');
-      return '<tr><td>'+esc(label(drivers,p.campos?.[2]))+'</td><td>'+esc(label(sets,currentSet))+'</td><td>'+statusBadge(status||'—')+'</td><td>'+esc(p.campos?.[8]||'0')+'</td><td>'+esc(p.campos?.[7]||'0')+' t</td><td>'+action+'</td></tr>';
-    }).join('')+'</tbody></table></div><p class="muted small">Somente ofertas ainda pendentes podem ser substituídas. Após o aceite, o registro fica protegido e qualquer mudança exige um procedimento operacional próprio, com histórico.</p>':'<div class="ops-empty-state">Nenhum conjunto foi designado para esta operação ainda.</div>';
+      const replaceAction=canReplace&&offerId&&options?'<div style="display:flex;gap:6px;min-width:250px;flex-wrap:wrap"><select id="replace-set-'+esc(offerId)+'" aria-label="Novo conjunto convocado"><option value="">Selecionar substituto</option>'+options+'</select><button class="btn btn-secondary" type="button" onclick="substituirConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Substituir conjunto</button>'+(status==='OFERTADA'?'<button class="btn btn-danger" type="button" onclick="retirarConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Retirar</button>':'')+'</div>':'';
+      const changeDestination=status==='OFERTADA'&&destinationOptions?'<div style="display:flex;gap:6px;min-width:230px;flex-wrap:wrap"><select id="destination-offer-'+esc(offerId)+'" aria-label="Alterar destino"><option value="">Alterar destino…</option>'+destinations.filter(d=>Number(d.motoristasNecessarios||0)>0).map(d=>'<option value="'+esc(d.id)+'" '+(String(d.id)===currentDestination?'selected':'')+'>'+esc(d.cliente+' — '+d.local)+'</option>').join('')+'</select><button class="btn btn-secondary" type="button" onclick="alterarDestinoConvocadoUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Salvar destino</button></div>':'';
+      const action=replaceAction+changeDestination||(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(status)?'Bloqueado após confirmação do motorista':'—');
+      return '<tr><td>'+esc(label(drivers,p.camposPorNome?.MOTORISTA_ID||p.campos?.[2]))+'</td><td>'+esc(label(sets,currentSet))+'</td><td>'+esc(destinationName(p))+'</td><td>'+statusBadge(status||'—')+'</td><td>'+esc(p.camposPorNome?.VIAGENS_CONCLUIDAS||p.campos?.[8]||'0')+'</td><td>'+esc(p.camposPorNome?.TONELADAS_MOVIMENTADAS||p.campos?.[9]||'0')+' t</td><td>'+action+'</td></tr>';
+    }).join('')+'</tbody></table></div><p class="muted small">O destino e o conjunto só podem ser alterados antes do aceite. Após a confirmação, o vínculo fica protegido e não pode ser removido nem substituído.</p>':'<div class="ops-empty-state">Nenhum conjunto foi designado para esta operação ainda.</div>';
     const addOptions=candidates.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.driverName||x.id)+' · '+esc(x.id)+'</option>').join('');
-    const addPanel='<div class="ops-tab-intro"><div><h3>Adicionar convocado manualmente</h3><p>Somente conjuntos elegíveis. A oferta será registrada como pendente e precisará de aceite.</p></div><select id="add-conjunto-'+esc(id)+'"><option value="">Selecionar conjunto elegível</option>'+addOptions+'</select><button class="btn btn-primary" type="button" '+(candidates.length?'':'disabled')+' onclick="adicionarConvocadoManualUI(\''+esc(id)+'\')">＋ Adicionar convocado</button></div>';
+    const addPanel='<div class="ops-tab-intro"><div><h3>Adicionar convocado manualmente</h3><p>Escolha um conjunto elegível e um destino com vagas disponíveis. A oferta precisará de aceite.</p></div><select id="add-destino-'+esc(id)+'"><option value="">Selecionar destino com vaga</option>'+destinationOptions+'</select><select id="add-conjunto-'+esc(id)+'"><option value="">Selecionar conjunto elegível</option>'+addOptions+'</select><button class="btn btn-primary" type="button" '+(candidates.length&&destinationOptions?'':'disabled')+' onclick="adicionarConvocadoManualUI(\''+esc(id)+'\')">＋ Adicionar convocado</button></div>';
     host.insertAdjacentHTML('afterbegin',addPanel);
   }
+  async function alterarDestinoConvocadoUI(operacaoId,ofertaId){
+    const destinoId=String(document.getElementById('destination-offer-'+ofertaId)?.value||'').trim();
+    if(!destinoId){toast('Selecione o novo destino.',true);return;}
+    if(!await uiConfirm('O destino desta convocação será alterado. A ação só é permitida antes do aceite do motorista.',{title:'Alterar destino da convocação',ok:'Alterar destino'}))return;
+    google.script.run.withSuccessHandler(res=>{
+      toast(res.message||'Destino alterado.');
+      google.script.run.withSuccessHandler(data=>{dashboard=parsePainelResponse(data);renderEquipeOperacao(operacaoId);})
+        .withFailureHandler(err=>toast(err.message||'Destino alterado, mas o painel não atualizou.',true)).obterPainelFullTime(authToken);
+    }).withFailureHandler(err=>toast(err.message||'Não foi possível alterar o destino.',true))
+      .FT_alterarDestinoConvocadoFullTime(authToken,ofertaId,destinoId,'Alteração solicitada pelo administrador antes do aceite.');
+  }
+
   async function substituirConvocadoPendenteUI(operacaoId,ofertaId){
     const select=document.getElementById('replace-set-'+ofertaId),novoConjuntoId=String(select?.value||'').trim();
     if(!novoConjuntoId){toast('Selecione o novo conjunto antes de substituir.',true);return;}
@@ -1361,8 +1404,8 @@
       .FT_substituirConvocadoPendenteFullTime(authToken,ofertaId,novoConjuntoId,'Substituição solicitada pelo administrador no painel da operação.');
   }
   async function adicionarConvocadoManualUI(operacaoId,fromScale){
-    const select=document.getElementById((fromScale?'add-conjunto-scale-':'add-conjunto-')+operacaoId),conjuntoId=String(select?.value||'').trim();
-    if(!conjuntoId){toast('Selecione um conjunto elegível.',true);return;}
+    const select=document.getElementById((fromScale?'add-conjunto-scale-':'add-conjunto-')+operacaoId),conjuntoId=String(select?.value||'').trim(),destinoId=String(document.getElementById('add-destino-'+operacaoId)?.value||'').trim();
+    if(!conjuntoId||!destinoId){toast('Selecione um conjunto elegível e um destino com vagas.',true);return;}
     if(!await uiConfirm('Será criada uma convocação manual para o conjunto escolhido. O motorista ainda precisará aceitar; nenhum aceite será presumido.',{title:'Adicionar convocado',ok:'Criar convocação'}))return;
     google.script.run.withSuccessHandler(res=>{
       toast(res.message||'Convocação criada.');
@@ -1374,7 +1417,7 @@
         }).withFailureHandler(err=>toast(err.message||'Convocação criada, mas a lista de elegíveis não atualizou.',true)).ordenarCandidatosOperacaoFullTime(authToken,operacaoId);
       }).withFailureHandler(err=>toast(err.message||'Convocação criada, mas o painel não atualizou.',true)).obterPainelFullTime(authToken);
     }).withFailureHandler(err=>toast(err.message||'Não foi possível criar a convocação manual.',true))
-      .FT_adicionarConvocadoManualFullTime(authToken,operacaoId,conjuntoId,'Convocação manual solicitada pelo administrador no painel.');
+      .FT_adicionarConvocadoManualFullTime(authToken,operacaoId,conjuntoId,'Convocação manual solicitada pelo administrador no painel.',destinoId);
   }
   async function retirarConvocadoPendenteUI(operacaoId,ofertaId){
     if(!await uiConfirm('A convocação pendente será retirada, sem apagar o histórico. Um motorista que já confirmou nunca pode ser removido por esta ação.',{title:'Retirar convocação',ok:'Retirar convocação',danger:true}))return;
@@ -1462,18 +1505,23 @@
     if(!host||!op)return;
     const parts=(dashboard?.participacoesOperacoes||[]).filter(p=>String(p.campos?.[0]||'')===String(id));
     const candidates=ftCandidatosOperacaoCache[id]||[],aptos=candidates.filter(x=>x.eligible).length;
-    const status=String(op.status||'').toUpperCase(),confirmed=parts.some(p=>['ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(p.campos?.[3]||'').toUpperCase()));
+    const status=String(op.status||'').toUpperCase(),confirmed=parts.some(p=>['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(p.campos?.[3]||'').toUpperCase()));
     const tabs=[['resumo','▤','Resumo'],['escala','♧','Escala (Automática)'],['equipe','♧','Equipe ('+parts.length+')'],['viagens','▣','Viagens ('+Number(op.viagensRealizadas||0)+'/'+Number(op.viagensPrevistas||0)+')'],['pesagens','⚖','Pesagens'],['documentos','▤','Documentos'],['historico','◷','Histórico']];
     host.innerHTML='<section class="ops-detail-shell"><div class="ops-detail-heading"><div><span class="ops-detail-symbol">▣</span><strong>'+esc(op.nome||op.campos?.[2]||'Operação')+'</strong><span class="ops-status-pill">'+esc(status.replace(/_/g,' '))+'</span></div><div class="ops-detail-actions"><button class="btn btn-primary" onclick="selecionarAbaOperacao(\''+esc(id)+'\',\'escala\');document.getElementById(\'candidate-list-'+esc(id)+'\')?.scrollIntoView({behavior:\'smooth\',block:\'center\'})">⚙ Gerar Escala</button><button class="btn btn-secondary" onclick="abrirAbaDetalheOperacao(\''+esc(id)+'\',\'equipe\')">♧ Gerenciar convocados</button><span class="ops-confirmed '+(confirmed?'':'is-pending')+'">✓ '+(confirmed?'Escala Confirmada':'Escala não confirmada')+'</span><button class="btn btn-secondary" disabled title="Edição de operação ainda não possui rotina de atualização segura no backend.">✎ Editar</button><button class="btn btn-danger" onclick="confirmarConclusaoCentro(\''+esc(id)+'\')">⚑ Encerrar Operação</button></div></div>'+
       '<nav class="ops-detail-tabs">'+tabs.map(t=>'<button data-op-tab="'+t[0]+'" class="'+(t[0]===activeTab?'active':'')+'" onclick="selecionarAbaOperacao(\''+esc(id)+'\',\''+t[0]+'\')"><span>'+t[1]+'</span>'+t[2]+'</button>').join('')+'</nav>'+
       '<div class="ops-tab-panel" data-op-panel="resumo">'+renderResumoOperacao(id,op,parts,candidates)+'</div>'+
-       '<div class="ops-tab-panel hidden" data-op-panel="escala"><div class="panel" style="display:block!important;width:100%;margin:12px 0;padding:16px;box-sizing:border-box"><h3 style="margin:0 0 6px">1. Escala automática</h3><p style="margin:0 0 14px">'+aptos+' motorista(s)/conjunto(s) apto(s). Informe quantos motoristas esta operação precisa convocar.</p><div style="display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:10px!important;width:100%"><label for="auto-slots-'+esc(id)+'" style="font-weight:700">Quantidade de motoristas</label><input id="auto-slots-'+esc(id)+'" type="number" min="1" max="40" step="1" value="'+Math.max(1,Math.min(40,Number(op.motoristasNecessarios||aptos||1)))+'" style="width:180px;max-width:100%;min-height:42px;padding:8px 12px;box-sizing:border-box;border:1px solid #9db5d1;border-radius:7px;background:#fff;color:#173b66"><button class="btn btn-primary" type="button" style="display:inline-flex!important;visibility:visible!important;opacity:1!important;min-height:42px;padding:10px 18px" onclick="iniciarConvocacaoAutomatica(\''+esc(id)+'\')">Confirmar e iniciar convocação de '+Math.max(1,Math.min(40,Number(op.motoristasNecessarios||aptos||1)))+' motoristas</button></div></div><div class="panel" style="display:block!important;width:100%;margin:12px 0;padding:16px;box-sizing:border-box"><h3 style="margin:0 0 6px">2. Convocação manual de um conjunto</h3><p style="margin:0 0 14px">Use somente se quiser escolher pessoalmente um conjunto. A seleção não envia a oferta; o motorista ainda precisará aceitar.</p><div style="display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:10px!important;width:100%"><label for="add-conjunto-scale-'+esc(id)+'" style="font-weight:700">Conjunto elegível</label><select id="add-conjunto-scale-'+esc(id)+'" style="width:min(100%,520px);min-height:42px;padding:8px 12px;box-sizing:border-box;border:1px solid #9db5d1;border-radius:7px;background:#fff"><option value="">Selecione um conjunto apto</option>'+candidates.filter(x=>x.eligible===true).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.driverName||x.id)+' · '+esc(x.capacity)+' t</option>').join('')+'</select><button class="btn btn-secondary" type="button" style="display:inline-flex!important;visibility:visible!important;opacity:1!important;min-height:42px;padding:10px 18px" '+(candidates.some(x=>x.eligible===true)?'':'disabled')+' onclick="adicionarConvocadoManualUI(\''+esc(id)+'\',true)">Enviar convocação manual</button></div></div><div id="auto-status-'+esc(id)+'"></div><div id="candidate-list-'+esc(id)+'"></div></div>'+
+       '<div class="ops-tab-panel hidden" data-op-panel="escala"><div id="destination-scale-plan-'+esc(id)+'"><div class="notice">Carregando destinos e planejamento de vagas…</div></div><div id="auto-status-'+esc(id)+'"></div><div id="candidate-list-'+esc(id)+'"></div></div>'+
       '<div class="ops-tab-panel hidden" data-op-panel="equipe"><div id="op-equipe-'+esc(id)+'"></div></div>'+
       '<div class="ops-tab-panel hidden" data-op-panel="viagens"><div id="op-viagens-'+esc(id)+'"></div></div>'+
       '<div class="ops-tab-panel hidden" data-op-panel="pesagens"><div id="op-pesagens-'+esc(id)+'"></div></div>'+
       '<div class="ops-tab-panel hidden" data-op-panel="documentos"><div id="op-documentos-'+esc(id)+'"></div></div>'+
       '<div class="ops-tab-panel hidden" data-op-panel="historico"><div id="op-historico-'+esc(id)+'"></div></div></section>';
-    if(activeTab==='escala')renderListaCandidatosOperacao(id,'todos');
+    if(activeTab==='escala'){carregarPlanoEscalaPorDestino(id);renderListaCandidatosOperacao(id,'todos');}
+    if(activeTab==='equipe')renderEquipeOperacao(id);
+    if(activeTab==='viagens')renderViagensOperacao(id);
+    if(activeTab==='pesagens')renderPesagensOperacao(id);
+    if(activeTab==='documentos')renderDocumentosOperacao(id);
+    if(activeTab==='historico')renderHistoricoOperacao(id);
   }
   function showDetalhesOperacao(id){
     const row=document.getElementById('details-row-'+id),content=document.getElementById('details-content-'+id);
@@ -1491,44 +1539,69 @@
     }).ordenarCandidatosOperacaoFullTime(authToken,id);
   }
 
+  function carregarPlanoEscalaPorDestino(operacaoId){
+    const host=document.getElementById('destination-scale-plan-'+operacaoId);if(!host)return;
+    host.innerHTML='<div class="notice">Carregando destinos e situação da fila…</div>';
+    google.script.run.withSuccessHandler(destinos=>{
+      if(!document.getElementById('destination-scale-plan-'+operacaoId))return;
+      const rows=Array.isArray(destinos)?destinos:[];
+      if(!rows.length){host.innerHTML='<div class="notice">Esta operação ainda não possui destinos cadastrados.</div>';return;}
+      google.script.run.withSuccessHandler(queue=>{
+        const hasQueue=!!(queue&&queue.status&&queue.status!=='NAO_INICIADA');
+        const queueInfo=hasQueue?'<div class="notice"><strong>Fila de convocações: '+esc(queue.status)+'</strong><br>Vagas: '+esc(queue.vagas||0)+' · Aceites: '+esc(queue.aceitas||0)+' · Aguardando resposta: '+esc(queue.pendentes||0)+'. Você pode aumentar ou reduzir vagas. Se reduzir, o sistema cancela somente as ofertas excedentes que ainda aguardam resposta; motoristas que aceitaram são preservados.</div>':'';
+        const description=hasQueue?'Ajuste as quantidades por destino. Aumentos acrescentam candidatos à fila; reduções cancelam somente ofertas pendentes excedentes e nunca removem motoristas que já aceitaram.':'Defina quantos motoristas serão necessários em cada destino. O sistema priorizará a distribuição pelo volume de carga por vaga e aplicará os critérios de elegibilidade, disponibilidade, documentação e fila. Nenhuma convocação será enviada antes de confirmar este planejamento.';
+        const label=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';
+        host.innerHTML='<section class="panel" style="display:block!important;width:100%;margin:12px 0;padding:16px;box-sizing:border-box"><h3 style="margin:0 0 6px">Planejamento de motoristas por destino</h3><p class="muted small">'+description+'</p>'+queueInfo+'<div class="table-wrap"><table><thead><tr><th>Destino</th><th>Volume previsto</th><th>Motoristas solicitados</th></tr></thead><tbody>'+rows.map(d=>'<tr><td><strong>'+esc(d.cliente||'')+'</strong><div class="muted small">'+esc(d.local||'')+(d.cidadeUf?' · '+esc(d.cidadeUf):'')+'</div></td><td>'+Number(d.previsto||0).toLocaleString('pt-BR',{maximumFractionDigits:2})+' t</td><td><input data-destino-vagas="'+esc(d.id)+'" type="number" min="0" max="40" step="1" value="'+Math.max(0,Math.min(40,Number(d.motoristasNecessarios||0)))+'" aria-label="Motoristas para '+esc(d.local||d.cliente||'destino')+'" style="width:110px;max-width:100%;min-height:40px;padding:8px 10px;box-sizing:border-box;border:1px solid #9db5d1;border-radius:7px;background:#fff;color:#173b66"></td></tr>').join('')+'</tbody></table></div><p class="muted small">A soma das vagas por destino deve ficar entre 1 e 40. Destinos com zero motorista permanecem cadastrados e poderão receber ajuste posterior.</p><button class="btn btn-primary" type="button" data-start-convocation data-has-queue="'+(hasQueue?'true':'false')+'" onclick="iniciarConvocacaoAutomatica(\''+esc(operacaoId)+'\')">'+label+'</button></section>';
+      }).withFailureHandler(err=>{host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível consultar a fila de convocações.')+'</div>';}).FT_statusConvocacaoAutomaticaFullTime(authToken,operacaoId);
+    }).withFailureHandler(err=>{host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível carregar os destinos.')+'</div>';}).listarDestinosOperacaoFullTime(authToken,operacaoId);
+  }
   async function iniciarConvocacaoAutomatica(operacaoId){
     const host=document.getElementById('auto-status-'+operacaoId);
-    const button=document.querySelector('#auto-status-'+operacaoId)?.previousElementSibling?.querySelector('button')
-      ||Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('onclick')===("iniciarConvocacaoAutomatica('"+operacaoId+"')"));
+    const plan=document.getElementById('destination-scale-plan-'+operacaoId);
+    const button=plan?.querySelector('[data-start-convocation]');
+    const hasQueue=button?.getAttribute('data-has-queue')==='true';
     const operation=(dashboard?.operacoes||[]).find(o=>String(o.id)===String(operacaoId));
     const status=String(operation?.status||'').trim().toUpperCase();
-    if(!['ABERTA','EM_ANDAMENTO'].includes(status)){
-      const msg='Esta operação está com status "'+(operation?.status||'não identificado')+'". Antes da convocação, aprove a operação e deixe-a ABERTA.';
-      if(host)host.innerHTML='<div class="notice"><strong>Convocação não iniciada.</strong> '+esc(msg)+'</div>';
+    if((!hasQueue&&status!=='ABERTA')||(hasQueue&&!['ABERTA','EM_ANDAMENTO'].includes(status))){
+      const msg='O planejamento só pode ser alterado enquanto a operação estiver ABERTA ou EM_ANDAMENTO. Status atual: '+(operation?.status||'não identificado')+'.';
+      if(host)host.innerHTML='<div class="notice"><strong>Planejamento não alterado.</strong> '+esc(msg)+'</div>';
       toast(msg,true);return;
     }
-    const input=document.getElementById('auto-slots-'+operacaoId);
-    const slots=Math.floor(Number(input?.value||0));
-    if(slots<1||slots>40){toast('Informe de 1 a 40 vagas.',true);return;}
-    if(button){button.disabled=true;button.textContent='Preparando convocação…';}
-    if(host)host.innerHTML='<div class="notice">Aguardando confirmação para iniciar a fila automática…</div>';
+    const destinos=Array.from(plan?.querySelectorAll('[data-destino-vagas]')||[]).map(input=>({destinoId:input.getAttribute('data-destino-vagas'),vagas:Math.floor(Number(input.value||0))}));
+    const total=destinos.reduce((n,d)=>n+d.vagas,0);
+    if(!destinos.length||destinos.some(d=>!Number.isInteger(d.vagas)||d.vagas<0||d.vagas>40)||total<1||total>40){toast('Informe uma quantidade inteira de 0 a 40 para cada destino. A soma deve ficar entre 1 e 40.',true);return;}
+    const resumo=destinos.filter(d=>d.vagas>0).map(d=>{
+      const input=plan.querySelector('[data-destino-vagas="'+CSS.escape(d.destinoId)+'"]');
+      const row=input?.closest('tr');return (row?.cells?.[0]?.innerText||'Destino')+': '+d.vagas;
+    }).join('\n');
+    if(button){button.disabled=true;button.textContent='Preparando seleção…';}
+    if(host)host.innerHTML='<div class="notice">Validando vagas, aceites, ofertas pendentes e candidatos elegíveis…</div>';
     try{
-      const confirmed=await uiConfirm('Você solicitou a convocação de '+slots+' motorista(s). O sistema enviará ofertas aos elegíveis, respeitando a ordem de prioridade. Cada motorista terá 2 horas para responder. Recusas e expirações liberam a próxima pessoa da fila.',{title:'Confirmar convocação automática',ok:'Iniciar convocação'});
-      if(!confirmed){if(host)host.innerHTML='';return;}
-      if(host)host.innerHTML='<div class="notice">Iniciando fila e registrando as primeiras ofertas…</div>';
-      google.script.run.withSuccessHandler(res=>{
-        if(button){button.disabled=false;button.textContent='Iniciar convocação automática';}
-        if(host)host.innerHTML='<div class="notice"><strong>Convocação iniciada</strong><br>Solicitados: '+esc(res.vagas||slots)+' · Ofertas enviadas agora: '+esc(res.ofertasIniciais||0)+' · Elegíveis na fila: '+esc(res.totalElegiveis||0)+' · Prazo por resposta: 2 horas.</div>';
-        toast(res.message||'Fila de convocação iniciada.');
-        google.script.run.withSuccessHandler(data=>{dashboard=parsePainelResponse(data);showDetalhesOperacao(operacaoId);}).withFailureHandler(e=>toast(e.message||'Convocação iniciada, mas não foi possível atualizar a lista.',true)).obterPainelFullTime(authToken);
-      }).withFailureHandler(e=>{
-        if(button){button.disabled=false;button.textContent='Iniciar convocação automática';}
-        const msg=e?.message||'Falha ao iniciar convocação.';
-        if(host)host.innerHTML='<div class="notice"><strong>Não foi possível iniciar.</strong><br>'+esc(msg)+'</div>';
+      const message=hasQueue?'O sistema ajustará as vagas por destino. Motoristas que já aceitaram serão preservados. Se você reduzir vagas abaixo do total de ofertas pendentes, o sistema cancelará as ofertas excedentes ainda sem aceite. Aumentos convocarão novos candidatos do destino.':'O sistema selecionará os conjuntos elegíveis e enviará convocações conforme estas quantidades. Cada motorista terá 6 horas para responder; recusas e expirações chamam o próximo elegível do mesmo destino.';
+      const confirmed=await uiConfirm(message+'\n\n'+resumo,{title:hasQueue?'Confirmar ajuste de vagas':'Confirmar escala por destino',ok:hasQueue?'Salvar e atualizar fila':'Confirmar e convocar'});
+      if(!confirmed){if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}carregarPlanoEscalaPorDestino(operacaoId);return;}
+      const onSuccess=res=>{
+        if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}
+        if(host)host.innerHTML='<div class="notice"><strong>'+(hasQueue?'Planejamento atualizado.':'Escala distribuída e convocações iniciadas.')+'</strong><br>Vagas: '+esc(res.vagas||total)+' · Ofertas enviadas agora: '+esc(res.ofertasIniciais||0)+'<ul>'+((res.destinos||[]).map(d=>'<li>'+esc(d.nome)+': '+esc(d.vagas)+' vaga(s) · '+esc(d.aceitas||0)+' aceite(s) · '+esc(d.pendentes||0)+' aguardando</li>').join(''))+'</ul></div>';
+        toast(res.message||(hasQueue?'Planejamento atualizado.':'Convocações iniciadas por destino.'));
+        google.script.run.withSuccessHandler(data=>{dashboard=parsePainelResponse(data);google.script.run.withSuccessHandler(rows=>{ftCandidatosOperacaoCache[operacaoId]=Array.isArray(rows)?rows:[];renderPainelDetalhesOperacao(operacaoId,'escala');}).withFailureHandler(e=>{renderPainelDetalhesOperacao(operacaoId,'escala');toast(e.message||'Escala atualizada, mas a lista de elegíveis não atualizou.',true);}).ordenarCandidatosOperacaoFullTime(authToken,operacaoId);}).withFailureHandler(e=>toast(e.message||'Fila atualizada, mas não foi possível atualizar o painel.',true)).obterPainelFullTime(authToken);
+      };
+      const onFailure=e=>{
+        if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}
+        const msg=e?.message||'Falha ao salvar o planejamento.';
+        if(host)host.innerHTML='<div class="notice"><strong>Não foi possível salvar.</strong><br>'+esc(msg)+'</div>';
         toast(msg,true);
-      }).FT_iniciarConvocacaoAutomaticaFullTime(authToken,{operacaoId:operacaoId,vagas:slots});
+      };
+      if(hasQueue)google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).FT_atualizarPlanejamentoVagasPorDestinoFullTime(authToken,{operacaoId:operacaoId,destinos:destinos});
+      else google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).FT_iniciarConvocacaoAutomaticaFullTime(authToken,{operacaoId:operacaoId,destinos:destinos});
     }catch(err){
-      if(button){button.disabled=false;button.textContent='Iniciar convocação automática';}
-      const msg=err?.message||'Falha ao abrir a confirmação da convocação.';
+      if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}
+      const msg=err?.message||'Falha ao abrir a confirmação do planejamento.';
       if(host)host.innerHTML='<div class="notice"><strong>Falha na interface.</strong><br>'+esc(msg)+'</div>';
       toast(msg,true);
     }
   }
+
   function showMovimentacao(id){
     const ops=dashboard?.operacoes||[],op=ops.find(o=>o.id===id);const sets=(dashboard?.conjuntos||[]).filter(x=>x.status==='ATIVO');
     const panel=document.getElementById('operacaoActionPanel');
