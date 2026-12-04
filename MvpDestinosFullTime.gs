@@ -48,8 +48,12 @@ function prepararEstruturaMvpDestinosFullTime(){
  }
  var moves=ss.getSheetByName('MOVIMENTACOES_OPERACAO');if(!moves)throw new Error('Guia MOVIMENTACOES_OPERACAO não encontrada.');
  var mm=ftMvpMap_(moves);if(mm.ID_DESTINO===undefined)moves.getRange(1,moves.getLastColumn()+1).setValue('ID_DESTINO');
+ var parts=ss.getSheetByName('PARTICIPACAO_OPERACOES');if(!parts)throw new Error('Guia PARTICIPACAO_OPERACOES não encontrada.');
+ var participationHeaders=['DESTINO_OPERACAO_ID','DESTINO_OPERACAO_NOME'];
+ var pm=ftMvpMap_(parts),missingParticipation=participationHeaders.filter(function(h){return pm[ftMvpNorm_(h)]===undefined;});
+ if(missingParticipation.length)parts.getRange(1,parts.getLastColumn()+1,1,missingParticipation.length).setValues([missingParticipation]);
  sh.setFrozenRows(1);sh.getRange(1,1,1,sh.getLastColumn()).setFontWeight('bold').setBackground('#173f70').setFontColor('#ffffff').setWrap(true);
- var result={ok:true,planilhaId:ssId,guia:'DESTINOS_OPERACAO',criada:created,colunas:sh.getLastColumn(),colunaIdDestinoAdicionada:true};Logger.log('FT_MVP_PREPARACAO_DESTINOS '+JSON.stringify(result));return result;
+ var result={ok:true,planilhaId:ssId,guia:'DESTINOS_OPERACAO',criada:created,colunas:sh.getLastColumn(),colunaMotoristasNecessariosGarantida:true,colunaIdDestinoMovimentacoesGarantida:true,colunasDestinoParticipacaoAdicionadas:missingParticipation};Logger.log('FT_MVP_PREPARACAO_DESTINOS '+JSON.stringify(result));return result;
 }
 
 /** Cadastro estruturado/manual. Mesmo contrato de operação criada pela IA, sem chamar Gemini. */
@@ -203,6 +207,7 @@ function auditarMvpDestinosFullTime(){
  required.forEach(function(n){var sh=ss.getSheetByName(n);if(!sh){result.ok=false;result.alertas.push('Guia ausente: '+n);result.guias[n]=null;return;}var map=ftMvpMap_(sh);result.guias[n]={linhas:Math.max(0,sh.getLastRow()-1),colunas:sh.getLastColumn(),cabecalhos:Object.keys(map)};});
  if(result.guias.DESTINOS_OPERACAO){FT_MVP_DESTINOS_HEADERS.forEach(function(h){if(result.guias.DESTINOS_OPERACAO.cabecalhos.indexOf(ftMvpNorm_(h))<0){result.ok=false;result.alertas.push('Coluna ausente em DESTINOS_OPERACAO: '+h);}});}
  if(result.guias.MOVIMENTACOES_OPERACAO&&result.guias.MOVIMENTACOES_OPERACAO.cabecalhos.indexOf('ID_DESTINO')<0){result.ok=false;result.alertas.push('MOVIMENTACOES_OPERACAO sem ID_DESTINO');}
+ ['DESTINO_OPERACAO_ID','DESTINO_OPERACAO_NOME'].forEach(function(h){if(result.guias.PARTICIPACAO_OPERACOES&&result.guias.PARTICIPACAO_OPERACOES.cabecalhos.indexOf(ftMvpNorm_(h))<0){result.ok=false;result.alertas.push('Coluna ausente em PARTICIPACAO_OPERACOES: '+h);}});
  Logger.log('FT_MVP_AUDITORIA_DESTINOS '+JSON.stringify(result));return result;
 }
 
