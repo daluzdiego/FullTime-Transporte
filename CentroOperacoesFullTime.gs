@@ -131,6 +131,9 @@ function iniciarOperacaoFullTime(token, operacaoId) {
     if(row<2) throw new Error('Operação não encontrada.');
     const status=String(sh.getRange(row,map.STATUS+1).getValue()||'').trim().toUpperCase();
     if(status!=='ABERTA') throw new Error('Somente operações ABERTAS podem ser iniciadas. Status atual: '+status);
+    const participation=getSheet_('PARTICIPACAO_OPERACOES'),ph=participation.getRange(1,1,1,participation.getLastColumn()).getDisplayValues()[0].map(v=>FT_CENTRO_norm_(v)),pi={};ph.forEach((h,i)=>{if(h&&pi[h]===undefined)pi[h]=i;});
+    const confirmed=participation.getLastRow()>1&&participation.getRange(2,1,participation.getLastRow()-1,participation.getLastColumn()).getValues().some(r=>String(r[pi.OPERACAO_ID]||'')===operacaoId&&['ACEITA','ATIVO'].includes(String(r[pi.STATUS_PARTICIPACAO]||'').trim().toUpperCase()));
+    if(!confirmed)throw new Error('A operação só pode ser iniciada depois que pelo menos um motorista aceitar a convocação. Defina as vagas por destino e aguarde os aceites.');
     sh.getRange(row,map.STATUS+1).setValue('EM_ANDAMENTO');
     if(map.INICIADA_EM!==undefined) sh.getRange(row,map.INICIADA_EM+1).setValue(new Date());
     if(typeof auditar_==='function') auditar_(session,'INICIAR_OPERACAO','OPERACAO',operacaoId,'ABERTA -> EM_ANDAMENTO');
