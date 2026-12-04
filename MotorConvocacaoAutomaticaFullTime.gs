@@ -80,12 +80,14 @@ function FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates){
  return {remainingTotal:remainingTotal,candidatosDistribuidos:cursor,grupos:groups};
 }
 function FT_TESTAR_DISTRIBUICAO_ESCALA_POR_DESTINO_(){
- const groups=[500,400,300,200,100].map((volume,i)=>({id:'D'+(i+1),volume:volume,vagas:2,remaining:2,lista:[]}));
+ const groups=[100,500,200,400,300].map((volume,i)=>({id:'D'+(i+1),volume:volume,vagas:2,remaining:2,lista:[]}));
  const candidates=Array.from({length:40},(_,i)=>({id:'S'+(i+1),driverId:'M'+(i+1),driverName:'Motorista '+(i+1),capacity:40-i,posicao:i+1}));
  const result=FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates),ids=groups.flatMap(g=>g.lista.map(c=>c.conjuntoId));
  const drivers=groups.flatMap(g=>g.lista.map(c=>c.driverId));
- const valid=groups.every(g=>g.lista.length>=g.vagas)&&ids.length===40&&new Set(ids).size===40&&new Set(drivers).size===40&&groups[0].volume/2>=groups[1].volume/2;
- const output={ok:valid,destinos:groups.length,vagas:groups.reduce((n,g)=>n+g.vagas,0),candidatosDistribuidos:result.candidatosDistribuidos,semDuplicidade:new Set(ids).size===ids.length,semMotoristaDuplicado:new Set(drivers).size===drivers.length,priorizaMaiorVolumePorVaga:groups[0].volume/2>=groups[1].volume/2,modo:'SOMENTE_CALCULO_SEM_PLANILHA_SEM_CONVOCACAO'};
+ const high=groups.find(g=>g.volume===500),low=groups.find(g=>g.volume===100);
+ const priority=!!high&&!!low&&high.lista[0]?.conjuntoId==='S1'&&low.lista[0]?.conjuntoId==='S33';
+ const valid=groups.every(g=>g.lista.length>=g.vagas)&&ids.length===40&&new Set(ids).size===40&&new Set(drivers).size===40&&priority;
+ const output={ok:valid,destinos:groups.length,vagas:groups.reduce((n,g)=>n+g.vagas,0),candidatosDistribuidos:result.candidatosDistribuidos,semDuplicidade:new Set(ids).size===ids.length,semMotoristaDuplicado:new Set(drivers).size===drivers.length,priorizaMaiorVolumePorVaga:priority,modo:'SOMENTE_CALCULO_SEM_PLANILHA_SEM_CONVOCACAO'};
  if(!valid)throw new Error('Falha no teste de distribuição por destino: '+JSON.stringify(output));
  Logger.log('FT_TESTE_DISTRIBUICAO_ESCALA_DESTINO '+JSON.stringify(output));return output;
 }
