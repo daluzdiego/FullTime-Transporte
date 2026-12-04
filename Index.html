@@ -310,7 +310,7 @@
       <div class="sidebar-bottom"><div class="user-line"><div class="avatar" id="avatar">D</div><div class="user-meta"><strong id="sideUser">Administrador</strong><span id="sideRole">Administrador</span></div><button class="icon-btn" title="Sair" onclick="logout()">↪</button></div></div>
     </aside>
     <main class="main">
-      <header class="topbar"><div class="top-heading"><button class="menu-toggle" id="menuToggle" type="button" onclick="toggleMobileNav()" aria-label="Abrir menu" aria-expanded="false"><span></span><span></span><span></span></button><div><div class="top-title" id="topTitle">Visão geral</div><div class="small muted" id="topSubtitle">Resumo da operação</div></div></div><div class="top-right"><div class="center-top-meta hidden" id="centerTopMeta"><strong>Centro de Operações</strong><span class="center-live"><i></i> AO VIVO</span><small>Última atualização: <span id="centerTopLastUpdated">Carregando…</span></small></div><div class="today" id="today"></div><button class="btn btn-secondary" onclick="logout()">Sair</button></div></header>
+      <header class="topbar"><div class="top-heading"><button class="menu-toggle" id="menuToggle" type="button" onclick="toggleMobileNav()" aria-label="Abrir menu" aria-expanded="false"><span></span><span></span><span></span></button><div><div class="top-title" id="topTitle">Visão geral</div><div class="small muted" id="topSubtitle">Resumo da operação</div></div></div><div class="top-right"><div class="center-top-meta hidden" id="centerTopMeta"><strong>Centro de Operações</strong><span class="center-live"><i></i> AO VIVO</span><small>Última atualização: <span id="centerTopLastUpdated">Carregando…</span></small></div><div class="today" id="today"></div><button id="btnDiagnosticoDestinos" class="btn btn-secondary hidden" type="button" onclick="executarDiagnosticoDestinosUI()">Diagnóstico destinos</button><button class="btn btn-secondary" onclick="logout()">Sair</button></div></header>
       <div class="content" id="content"></div>
     </main>
   </section>
@@ -371,6 +371,27 @@
     }).withFailureHandler(err=>{btn.disabled=false;btn.innerHTML='Entrar <span>→</span>';setLoginError(err.message||'Não foi possível entrar.');}).loginFullTime(document.getElementById('login').value,document.getElementById('password').value);
   }
   function setLoginError(msg){document.getElementById('loginError').textContent=msg;}
+  function executarDiagnosticoDestinosUI(){
+    if(String(currentUser?.perfil||'').toUpperCase()!=='ADMIN'){toast('Acesso restrito a administradores.',true);return;}
+    if(!authToken){toast('Sessão não encontrada. Entre novamente no sistema.',true);return;}
+    const operacaoId=window.prompt('Informe o ID da operação de HOMOLOGAÇÃO para diagnosticar:');
+    if(operacaoId===null)return;
+    if(!String(operacaoId).trim()){toast('Informe o ID da operação.',true);return;}
+    const btn=document.getElementById('btnDiagnosticoDestinos');
+    if(btn){btn.disabled=true;btn.textContent='Analisando…';}
+    google.script.run.withSuccessHandler(res=>{
+      if(btn){btn.disabled=false;btn.textContent='Diagnóstico destinos';}
+      console.info('FT_DIAGNOSTICO_DISTRIBUICAO_REAL_DESTINOS',res);
+      toast('Diagnóstico concluído. Resultado disponível no Console (F12).');
+      window.alert(JSON.stringify(res,null,2));
+    }).withFailureHandler(err=>{
+      if(btn){btn.disabled=false;btn.textContent='Diagnóstico destinos';}
+      const msg=String(err&&err.message||err||'Falha no diagnóstico.');
+      console.error('FT_DIAGNOSTICO_DESTINOS_ERRO',msg);
+      toast(msg,true);
+    }).FT_DIAGNOSTICAR_DISTRIBUICAO_REAL_DESTINOS(authToken,String(operacaoId).trim());
+  }
+
   function showForgotPassword(){document.getElementById('recoveryEmail').value=document.getElementById('login').value||'';document.getElementById('recoveryFeedback').textContent='';document.getElementById('forgotPasswordModal').classList.remove('hidden');}
   function closeForgotPassword(){document.getElementById('forgotPasswordModal').classList.add('hidden');}
   function requestPasswordReset(ev){ev.preventDefault();const out=document.getElementById('recoveryFeedback');out.textContent='Enviando…';google.script.run.withSuccessHandler(r=>{out.textContent=r.message;}).withFailureHandler(e=>{out.textContent=e.message||'Não foi possível solicitar a recuperação.';}).solicitarRecuperacaoSenhaFullTime(document.getElementById('recoveryEmail').value);}
@@ -393,6 +414,8 @@
     }
     showAppShell();
     const isDriver=perfil==='MOTORISTA';
+    const diagBtn=document.getElementById('btnDiagnosticoDestinos');
+    if(diagBtn)diagBtn.classList.toggle('hidden',perfil!=='ADMIN');
     currentPage=isDriver?'portalMotorista':'centro';
     const onSuccess=data=>{
         const received=isDriver?data:parsePainelResponse(data);
