@@ -202,7 +202,7 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
   parts.slice(1).forEach(r=>{
    if(String(r[pm.OPERACAO_ID]||'')!==opId)return;
    const st=String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
-   if(['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','RECUSADA','NAO_RESPONDEU','EXPIRADA','CANCELADA_SUBSTITUICAO'].includes(st)){
+   if(['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','RECUSADA','NAO_RESPONDEU','EXPIRADA','CANCELADA_ADMIN','CANCELADA_SUBSTITUICAO','CANCELADA_REPROGRAMACAO','CANCELADA_OPERACAO'].includes(st)){
     reservedSets.add(String(r[pm.CONJUNTO_ID]||''));reservedDrivers.add(String(r[pm.MOTORISTA_ID]||''));
    }
   });
