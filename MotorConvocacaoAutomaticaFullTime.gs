@@ -652,8 +652,8 @@ function FT_DIAGNOSTICAR_DISTRIBUICAO_REAL_DESTINOS(token, operacaoId) {
         ofertasPendentes:g.pendentes,
         vagasRestantes:g.remaining,
         volumePrevisto:g.volume,
-        motoristasSimulados:g.lista.length,
-        semExcederVagas:g.lista.length <= g.remaining
+        candidatosNaFilaSimulada:g.lista.length,
+        limiteDeOfertasSimultaneas:g.remaining
       };
     }),
     totalVagasPlanejadas:totalVagas,
