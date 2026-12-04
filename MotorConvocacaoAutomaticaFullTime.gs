@@ -204,7 +204,7 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
   parts.slice(1).forEach(r=>{
    if(String(r[pm.OPERACAO_ID]||'')!==opId)return;
    const st=String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
-   if(['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','RECUSADA','NAO_RESPONDEU','EXPIRADA','CANCELADA_ADMIN','CANCELADA_SUBSTITUICAO','CANCELADA_REPROGRAMACAO','CANCELADA_OPERACAO'].includes(st)){
+   if(['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','RECUSADA','NAO_RESPONDEU','EXPIRADA','CANCELADA_ADMIN','CANCELADA_SUBSTITUICAO','CANCELADA_REPROGRAMACAO','CANCELADA_OPERACAO','CANCELADA_REDUCAO_VAGAS'].includes(st)){
     reservedSets.add(String(r[pm.CONJUNTO_ID]||''));reservedDrivers.add(String(r[pm.MOTORISTA_ID]||''));
    }
   });
@@ -429,7 +429,7 @@ function FT_AUTO_PROCESSAR_GRUPOS_(opId,q,sh,m,rows,agenda){
   g.aceitas=accepted;g.pendentes=pending;
   while(g.aceitas+g.pendentes.length<Number(g.vagas||0)&&g.cursor<(g.lista||[]).length){
    const candidate=g.lista[g.cursor++];
-   const already=rows.slice(1).some(r=>String(r[m.OPERACAO_ID]||'')===String(opId)&&String(r[m.MOTORISTA_ID]||'')===String(candidate.motoristaId)&&['NAO_RESPONDEU','EXPIRADA','RECUSADA','CANCELADA_ADMIN','CANCELADA_SUBSTITUICAO','CANCELADA_REPROGRAMACAO','CANCELADA_OPERACAO','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase())&&String(r[m.DESTINO_OPERACAO_ID]||'')===String(g.id));
+   const already=rows.slice(1).some(r=>String(r[m.OPERACAO_ID]||'')===String(opId)&&String(r[m.MOTORISTA_ID]||'')===String(candidate.motoristaId)&&['NAO_RESPONDEU','EXPIRADA','RECUSADA','CANCELADA_ADMIN','CANCELADA_SUBSTITUICAO','CANCELADA_REPROGRAMACAO','CANCELADA_OPERACAO','CANCELADA_REDUCAO_VAGAS','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase())&&String(r[m.DESTINO_OPERACAO_ID]||'')===String(g.id));
    if(already)continue;
    const busy=rows.slice(1).some(r=>{
     const st=String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
