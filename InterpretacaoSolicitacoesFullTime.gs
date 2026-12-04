@@ -56,7 +56,7 @@ function ftSolAIMetadata_(rowValues, columns) {
 function ftSolExtractStructuredFacts_(original) {
   var lines=String(original||'').replace(/\r/g,'').split('\n').map(function(x){return x.trim();});
   function field(label){var prefix=label.toLowerCase()+':';for(var i=0;i<lines.length;i++){if(lines[i].toLowerCase().indexOf(prefix)===0)return lines[i].slice(prefix.length).trim();}return '';}
-  function dateISO(v){var s=String(v||'').trim(),m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?m[3]+'-'+m[2]+'-'+m[1]:'';}
+  function dateISO(v){var s=String(v||'').trim().replace(/[.,;]+$/,''),m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?m[3]+'-'+m[2]+'-'+m[1]:'';}
   var facts={cliente:field('Cliente contratante'),nomeOperacao:field('Nome da operação'),origemDetalhada:field('Origem detalhada'),dataColeta:dateISO(field('Data absoluta da coleta')),tipoOperacao:field('Tipo de operação'),volume:field('Volume total previsto').replace(/[^0-9,.-]/g,''),unidadeVolume:'toneladas',destinos:[]};
   var headingRe=/^(?:[-*•]\s*)?(?:\d+\.\s*)?([^:—–-]+)\s+[—–-]\s+(.+)$/;
   for(var i=0;i<lines.length;i++){
@@ -228,6 +228,8 @@ function analisarSolicitacaoIAFullTime(token, id) {
   var structured=ftSolExtractStructuredFacts_(original);
   ['cliente','nomeOperacao','origemDetalhada','dataColeta','tipoOperacao','volume','unidadeVolume'].forEach(function(k){if(structured[k])data[k]=structured[k];});
   if(structured.destinos.length)data.destinos=structured.destinos;
+  if(!data.nomeOperacao){var opName=String(original).match(/operação\s+(OPERAÇÃO\s+[^\n.]+)/i);if(opName)data.nomeOperacao=ftSolText_(opName[1],160);}
+  data.origemDetalhada=String(data.origemDetalhada||'').replace(/[.;]+$/,'');
   if(structured.destinos.length){
     result.camposPendentes=result.camposPendentes.filter(function(item){return !/^Volume do destino \d+ não comprovado na mensagem original$/i.test(String(item||''));});
     result.perguntas=result.perguntas.filter(function(item){return !/^Qual é o volume contratado para o destino /i.test(String(item||''));});
@@ -258,6 +260,10 @@ function analisarSolicitacaoIAFullTime(token, id) {
   var totalDeclared = ftSolNumber_(data.volume);
   var distributed = data.destinos.reduce(function(sum, destination) { return sum + ftSolNumber_(destination.volume); }, 0);
   data.saldoNaoDistribuido = totalDeclared > 0 ? Math.max(0, totalDeclared - distributed) : 0;
+  if(data.destinos.length && data.saldoNaoDistribuido<=0.000001){
+    result.camposPendentes=result.camposPendentes.filter(function(x){return !/saldo não distribuído|destinação do saldo/i.test(String(x||''));});
+    result.perguntas=result.perguntas.filter(function(x){return !/saldo não distribuído|destinação do saldo/i.test(String(x||''));});
+  }
   if (data.destinos.length && data.saldoNaoDistribuido > 0.000001) {
     var residualQuestion = 'Há ' + data.saldoNaoDistribuido + ' toneladas sem destino confirmado. Qual destino receberá esse saldo, ou ele deve permanecer sem distribuição?';
     if (!result.camposPendentes.some(function(x) { return /saldo|distribui/i.test(String(x)); })) result.camposPendentes.push('Confirmar a destinação do saldo não distribuído (' + data.saldoNaoDistribuido + ' t)');
