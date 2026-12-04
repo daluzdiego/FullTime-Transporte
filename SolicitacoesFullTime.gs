@@ -40,7 +40,7 @@ function ftSolComputeMissingFields_(d){
  var destinos=Array.isArray(d.destinos)?d.destinos:[];if(!destinos.length&&!ftSolText_(d.destinoDetalhado||d.destino,160))m.push('Pelo menos um destino identificável (local e cidade/UF)');
  if(destinos.length){var soma=0;destinos.forEach(function(x,i){if(!ftSolText_(x.cliente,160))m.push('Empresa do destino '+(i+1));if(!ftSolText_(x.local||x.destino,220))m.push('Local do destino '+(i+1));var q=ftSolNumber_(x.volume);if(!(q>0))m.push('Volume do destino '+(i+1));soma+=q;});var total=ftSolNumber_(d.volume);if(total>0&&soma>total+0.000001)m.push('Soma dos volumes dos destinos excede o volume total');if(total>0&&soma<total-0.000001&&String(d.saldoNaoDistribuidoConfirmado||'').toUpperCase()!=='SIM')m.push('Confirmar a destinação do saldo não distribuído ('+(total-soma)+' t)');}
  if(!(ftSolNumber_(d.volume)>0))m.push('Peso/volume total numérico maior que zero');
- if(!(ftSolNumber_(d.motoristasNecessarios)>0)||Math.floor(ftSolNumber_(d.motoristasNecessarios))!==ftSolNumber_(d.motoristasNecessarios))m.push('Quantidade inteira de motoristas necessários');
+ // A quantidade de motoristas é definida pelo Bruno após iniciar a operação, por destino.
  if(['t','ton','tonelada','toneladas'].indexOf(ftSolText_(d.unidadeVolume,30).toLowerCase())<0)m.push('Unidade do peso confirmada em toneladas (t)');
  var date=ftSolNormalizeDate_(d.dataColeta),parsed=/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(date+'T12:00:00'):null;
  if(!parsed||isNaN(parsed.getTime())||Utilities.formatDate(parsed,Session.getScriptTimeZone(),'yyyy-MM-dd')!==date)m.push('Data absoluta válida da coleta (AAAA-MM-DD)');
