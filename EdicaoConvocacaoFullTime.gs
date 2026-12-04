@@ -206,7 +206,7 @@ function FT_cancelarConvocacaoPendenteFullTime(token, ofertaId, motivo) {
 }
 
 
-/** Cria convocação manual para conjunto elegível quando não há fila automática ativa. */
+/** Cria convocação manual vinculada a um destino e respeita as vagas planejadas. */
 function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, motivo, destinoId) {
   const session=obterSessao_(token);exigirAdmin_(session);
   operacaoId=texto_(operacaoId,100);conjuntoId=texto_(conjuntoId,100);motivo=texto_(motivo||'Convocação manual pelo administrador.',500);destinoId=texto_(destinoId,100);
