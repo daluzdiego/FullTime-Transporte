@@ -69,6 +69,26 @@ function FT_substituirConvocadoPendenteFullTime(token, ofertaId, novoConjuntoId,
     const oldSetId = String(old[map.CONJUNTO_ID] || '');
     if (novoConjuntoId === oldSetId) throw new Error('Escolha um conjunto diferente do convocado atual.');
 
+    // A reposição só ocupa a vaga original se ela ainda estiver livre.
+    // Se o motor já chamou outro motorista após a recusa/expiração, bloqueia excesso de vagas.
+    const destinoId = map.DESTINO_OPERACAO_ID===undefined ? '' : String(old[map.DESTINO_OPERACAO_ID]||'');
+    if(destinoId){
+      const destSheet=getSheet_('DESTINOS_OPERACAO'),destMap=FT_AUTO_MAP_(destSheet),destRows=destSheet.getDataRange().getValues();
+      const dest=destRows.slice(1).find(r=>String(r[destMap.ID]||'')===destinoId&&String(r[destMap.OPERACAO_ID]||'')===operacaoId);
+      if(!dest)throw new Error('Destino original da convocação não foi encontrado. Não é seguro criar uma substituição sem vínculo.');
+      const quota=Number(dest[destMap.MOTORISTAS_NECESSARIOS]||0);
+      if(!Number.isInteger(quota)||quota<1)throw new Error('O destino original não possui vagas planejadas. Atualize o planejamento antes de substituir.');
+      const occupied=rows.slice(1).filter((r,i)=>{
+        if(i+2===rowNumber||String(r[map.OPERACAO_ID]||'')!==operacaoId||String(r[map.DESTINO_OPERACAO_ID]||'')!==destinoId)return false;
+        const st=String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
+        if(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(st))return true;
+        if(st!=='OFERTADA')return false;
+        const raw=r[map.EXPIRA_EM],expiry=raw instanceof Date?raw.getTime():new Date(raw).getTime();
+        return isFinite(expiry)&&expiry>Date.now();
+      }).length;
+      if(occupied>=quota)throw new Error('A vaga desta convocação já foi preenchida por outro motorista. A substituição foi bloqueada para não ultrapassar o limite do destino.');
+    }
+
     // Recalcula elegibilidade no servidor; não confia na lista exibida no navegador.
     const candidates = ordenarCandidatosOperacaoFullTime(token, operacaoId);
     const candidate = candidates.find(x => String(x.id) === novoConjuntoId);
@@ -225,12 +245,12 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
     if(queue&&queue.status==='EM_ANDAMENTO'&&!queue.destinos.some(g=>String(g.id)===destinoId))throw new Error('Destino não está no planejamento ativo da fila. Atualize a escala antes de convocar manualmente.');
     const vagasAutorizadas=Number(dest[dm.MOTORISTAS_NECESSARIOS]||0);
     if(!Number.isInteger(vagasAutorizadas)||vagasAutorizadas<1||vagasAutorizadas>40)throw new Error('Defina primeiro as vagas desse destino no planejamento da escala.');
-    const ocupados=rows.slice(1).filter(r=>String(r[map.OPERACAO_ID]||'')===operacaoId&&String(r[map.DESTINO_OPERACAO_ID]||'')===destinoId&&['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
+    const ocupados=rows.slice(1).filter(r=>String(r[map.OPERACAO_ID]||'')===operacaoId&&String(r[map.DESTINO_OPERACAO_ID]||'')===destinoId&&['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
     if(ocupados>=vagasAutorizadas)throw new Error('Limite atingido neste destino: '+ocupados+' de '+vagasAutorizadas+' vagas ocupadas.');
     const driverId=String(candidate.driverId||'');
     const conflict=rows.slice(1).some(r=>{
       const status=String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
-      if(!['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(status))return false;
+      if(!['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(status))return false;
       if(status==='OFERTADA'){const raw=r[map.EXPIRA_EM],expiry=raw instanceof Date?raw.getTime():new Date(raw).getTime();if(!isFinite(expiry)||expiry<=Date.now())return false;}
       return String(r[map.CONJUNTO_ID]||'')===conjuntoId||String(r[map.MOTORISTA_ID]||'')===driverId;
     });
