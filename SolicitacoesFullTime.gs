@@ -47,7 +47,7 @@ function ftSolComputeMissingFields_(d){
  var destinos=Array.isArray(d.destinos)?d.destinos:[];if(!destinos.length&&!ftSolText_(d.destinoDetalhado||d.destino,160))m.push('Pelo menos um destino identificável (local e cidade/UF)');
  if(destinos.length){var soma=0;destinos.forEach(function(x,i){if(!ftSolText_(x.cliente,160))m.push('Empresa do destino '+(i+1));if(!ftSolText_(x.local||x.destino,220))m.push('Local do destino '+(i+1));var q=ftSolNumber_(x.volume);if(!(q>0))m.push('Volume do destino '+(i+1));soma+=q;});var total=ftSolNumber_(d.volume);if(total>0&&soma>total+0.000001)m.push('Soma dos volumes dos destinos excede o volume total');if(total>0&&soma<total-0.000001&&String(d.saldoNaoDistribuidoConfirmado||'').toUpperCase()!=='SIM')m.push('Confirmar a destinação do saldo não distribuído ('+(total-soma)+' t)');}
  if(!(ftSolNumber_(d.volume)>0))m.push('Peso/volume total numérico maior que zero');
- if(!(ftSolNumber_(d.motoristasNecessarios)>0)||Math.floor(ftSolNumber_(d.motoristasNecessarios))!==ftSolNumber_(d.motoristasNecessarios))m.push('Quantidade inteira de motoristas necessários');
+ 
  if(['t','ton','tonelada','toneladas'].indexOf(ftSolText_(d.unidadeVolume,30).toLowerCase())<0)m.push('Unidade do peso confirmada em toneladas (t)');
  var date=ftSolNormalizeDate_(d.dataColeta),parsed=/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(date+'T12:00:00'):null;
  if(!parsed||isNaN(parsed.getTime())||Utilities.formatDate(parsed,Session.getScriptTimeZone(),'yyyy-MM-dd')!==date)m.push('Data absoluta válida da coleta (AAAA-MM-DD)');
@@ -79,7 +79,7 @@ function listarSolicitacoesFullTime(token,limite){
  var s=obterSessao_(token);exigirAdmin_(s);var sh=ftSolSheet_(),c=ftSolCols_(sh),last=sh.getLastRow();if(last<2)return [];
  var count=Math.min(Math.max(Number(limite)||50,1),200),start=Math.max(2,last-count+1),rows=sh.getRange(start,1,last-start+1,sh.getLastColumn()).getValues();
  return rows.map(function(r,index){
-  var rowNumber=last-index,meta=ftSolMeta_(r,c),m=meta.solicitacao||{},d=meta.dados||meta.analise&&meta.analise.dados||{},permission=ftSolEditPermission_(sh,c,rowNumber);
+  var rowNumber=start+index,meta=ftSolMeta_(r,c),m=meta.solicitacao||{},d=meta.dados||meta.analise&&meta.analise.dados||{},permission=ftSolEditPermission_(sh,c,rowNumber);
   return {id:r[c.ID-1],criadoEm:ftSolDate_(r[c.RECEBIDO_EM-1]),criadoPor:m.criadoPor||'',status:r[c.STATUS_INTERPRETACAO-1]||m.statusEntrada||'RECEBIDA',textoOriginal:r[c.MENSAGEM_BRUTA-1]||'',dadosExtraidos:JSON.stringify(meta.analise||meta),camposPendentes:JSON.stringify(m.camposPendentes||[]),perguntas:m.perguntas||'',canal:r[c.ORIGEM_MENSAGEM-1]||'',identificadorOrigem:m.identificadorOrigem||'',idCargaGerada:m.idCargaGerada||'',idOperacaoGerada:r[c.OPERACAO_ID-1]||m.idOperacaoGerada||'',atualizadoEm:m.atualizadoEm||'',podeEditar:permission.ok,motivoBloqueio:permission.reason};
  }).reverse();
 }
@@ -102,7 +102,7 @@ function atualizarStatusSolicitacaoFullTime(token,id,status,observacao){
 }
 function diagnosticarNucleoSolicitacoesFullTime(){var sh=ftSolSheet_();return {ok:true,guia:FT_SOLICITACOES_CFG_V20261111.SHEET,colunas:sh.getLastColumn(),registros:Math.max(0,sh.getLastRow()-1),contrato:'CANONICO_18_COLUNAS',canaisPreparados:FT_SOLICITACOES_CFG_V20261111.CHANNELS.slice(),webhookAtivo:false,criaOperacaoDefinitiva:false};}
 function atualizarDadosSolicitacaoFullTime(token,id,dados,pendentes,perguntas){
- var s=obterSessao_(token);exigirAdmin_(s);dados=dados||{};var allowed=['cliente','contato','produto','tipoCarga','nomeOperacao','categoria','volume','unidadeVolume','volumePorViagem','motoristasNecessarios','viagensPrevistas','origem','origemDetalhada','destino','destinoDetalhado','dataColetaTexto','dataColeta','horarioColeta','dataEntregaTexto','dataEntrega','horarioEntrega','tipoOperacao','veiculoSolicitado','frequencia','restricoes','observacoes','saldoNaoDistribuidoConfirmado'],clean={};
+ var s=obterSessao_(token);exigirAdmin_(s);dados=dados||{};var allowed=['cliente','contato','produto','tipoCarga','nomeOperacao','categoria','volume','unidadeVolume','volumePorViagem','viagensPrevistas','origem','origemDetalhada','destino','destinoDetalhado','dataColetaTexto','dataColeta','horarioColeta','dataEntregaTexto','dataEntrega','horarioEntrega','tipoOperacao','veiculoSolicitado','frequencia','restricoes','observacoes','saldoNaoDistribuidoConfirmado'],clean={};
  allowed.forEach(function(k){clean[k]=ftSolText_(dados[k],500);});clean.dataColeta=ftSolNormalizeDate_(clean.dataColeta);clean.dataEntrega=ftSolNormalizeDate_(clean.dataEntrega);
  clean.destinos=Array.isArray(dados.destinos)?dados.destinos.slice(0,50).map(function(x){x=x||{};return {cliente:ftSolText_(x.cliente,160),local:ftSolText_(x.local,220),cidadeUf:ftSolText_(x.cidadeUf,120),volume:ftSolText_(x.volume,40),evidenciaVolume:ftSolText_(x.evidenciaVolume,700),dataPrevista:ftSolNormalizeDate_(x.dataPrevista),observacoes:ftSolText_(x.observacoes,500)};}):[];
  var sh=ftSolSheet_(),c=ftSolCols_(sh),row=ftSolFindRow_(sh,c,id);if(row<0)throw new Error('Solicitação não encontrada.');ftSolEnsureEditable_(sh,c,row);
