@@ -132,6 +132,19 @@ function FT_AUTO_RECONCILIAR_FILA_(opId,q){
   if(st==='ACEITA'||st==='ATIVO'){accepted++;return;}
   if(st==='OFERTADA')pending.push(String(r[m.ID]||''));
  });
+ if(Array.isArray(q.destinos)&&q.destinos.length){
+  q.destinos.forEach(g=>{
+   const related=rows.slice(1).filter(r=>String(r[m.OPERACAO_ID]||'')===String(opId)&&String(r[m.DESTINO_OPERACAO_ID]||'')===String(g.id));
+   g.aceitas=related.filter(r=>['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
+   g.pendentes=related.filter(r=>String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase()==='OFERTADA'&&FT_AUTO_agendaOfertaIgual_(r,m,agenda)).map(r=>String(r[m.ID]||''));
+  });
+  q.aceitas=q.destinos.reduce((n,g)=>n+Number(g.aceitas||0),0);q.pendentes=q.destinos.reduce((a,g)=>a.concat(g.pendentes||[]),[]);
+  q.cursor=q.destinos.reduce((n,g)=>n+Number(g.cursor||0),0);
+  const allAccepted=q.destinos.every(g=>Number(g.aceitas||0)>=Number(g.vagas||0));
+  const allExhausted=q.destinos.every(g=>!(g.pendentes||[]).length&&Number(g.cursor||0)>=(g.lista||[]).length);
+  if(allAccepted||allExhausted){q.status='CONCLUIDA';q.concluidaEm=q.concluidaEm||new Date().toISOString();q.motivoConclusao=allAccepted?'VAGAS_PREENCHIDAS':'FILA_ESGOTADA';}
+  return q;
+ }
  q.aceitas=accepted;q.pendentes=pending;
  if(accepted>=Number(q.vagas||0)||(!pending.length&&Number(q.cursor||0)>=((q.lista||[]).length))){
   q.status='CONCLUIDA';q.concluidaEm=q.concluidaEm||new Date().toISOString();q.motivoConclusao=accepted>=Number(q.vagas||0)?'VAGAS_PREENCHIDAS':'FILA_ESGOTADA';
