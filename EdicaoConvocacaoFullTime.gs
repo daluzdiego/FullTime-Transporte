@@ -214,7 +214,7 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
     const queues=typeof FT_AUTO_READ_==='function'?FT_AUTO_READ_():{},queue=queues[operacaoId];
-
+    if(queue&&queue.status==='EM_ANDAMENTO'&&!Array.isArray(queue.destinos))throw new Error('A fila ativa desta operação ainda usa o formato antigo. Aguarde sua conclusão antes de adicionar manualmente.');
     const opSh=getSheet_('OPERACOES'),opRows=opSh.getDataRange().getValues(),oh=(opRows[0]||[]).map(v=>String(v||'').trim().toUpperCase()),oi={};
     oh.forEach((v,i)=>{if(v&&oi[v]===undefined)oi[v]=i;});
     const op=opRows.slice(1).find(r=>String(r[oi.ID]||'')===operacaoId);
@@ -224,6 +224,7 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
     const sh=getSheet_('PARTICIPACAO_OPERACOES'),map=FT_CONV_ensureHeaders_(sh,FT_CONVOCACAO_CFG_20261110.PARTICIPACAO_HEADERS),rows=sh.getDataRange().getValues();
     const ds=getSheet_('DESTINOS_OPERACAO');let dm=FT_AUTO_MAP_(ds);if(dm.MOTORISTAS_NECESSARIOS===undefined){ds.getRange(1,ds.getLastColumn()+1).setValue('MOTORISTAS_NECESSARIOS');dm=FT_AUTO_MAP_(ds);}const drows=ds.getDataRange().getValues(),dest=drows.slice(1).find(r=>String(r[dm.ID]||'')===destinoId&&String(r[dm.OPERACAO_ID]||'')===operacaoId);
     if(!dest)throw new Error('Destino não pertence à operação selecionada.');
+    if(queue&&queue.status==='EM_ANDAMENTO'&&!queue.destinos.some(g=>String(g.id)===destinoId))throw new Error('Destino não está no planejamento ativo da fila. Atualize a escala antes de convocar manualmente.');
     const vagasAutorizadas=Number(dest[dm.MOTORISTAS_NECESSARIOS]||0);
     if(!Number.isInteger(vagasAutorizadas)||vagasAutorizadas<1||vagasAutorizadas>40)throw new Error('Defina primeiro as vagas desse destino no planejamento da escala.');
     const ocupados=rows.slice(1).filter(r=>String(r[map.OPERACAO_ID]||'')===operacaoId&&String(r[map.DESTINO_OPERACAO_ID]||'')===destinoId&&['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
