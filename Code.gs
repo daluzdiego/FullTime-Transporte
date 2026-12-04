@@ -1445,7 +1445,8 @@ function excluirOperacaoSeguraFullTime(token, operacaoId) {
   if(!operacaoId)throw new Error('Informe a operação que deseja excluir.');
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try {
-    const ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID'));
+    const registryId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');if(!registryId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
+    const ss=SpreadsheetApp.openById(registryId);
     const ops=ss.getSheetByName('OPERACOES');if(!ops)throw new Error('Guia OPERACOES não encontrada.');
     const grid=ops.getDataRange().getValues(),headers=(grid[0]||[]).map(v=>String(v||'').trim().toUpperCase()),ix={};
     headers.forEach((h,i)=>{if(h&&ix[h]===undefined)ix[h]=i;});
