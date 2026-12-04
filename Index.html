@@ -708,7 +708,7 @@
       return '<tr><td><strong>♙ '+esc(s.motorista||'Motorista não identificado')+'</strong></td><td>'+esc(o.nome||'—')+'</td><td>'+esc(s.conjuntoId||'—')+'</td><td><span class="center-op-status '+cls+'">'+esc(label)+'</span></td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+esc(last)+'</td></tr>';
     }).join(''):'<tr><td colspan="6" class="muted">Nenhum motorista com participação ativa nesta operação.</td></tr>';
     const canClose=!!o.sugestaoConclusao;
-    const canStart=status==='ABERTA'&&drivers.some(s=>String(s.status||'').toUpperCase()==='ATIVO');
+    const canStart=status==='ABERTA'&&drivers.some(s=>['ATIVO','ACEITA'].includes(String(s.status||'').toUpperCase()));
     const actions='<div class="center-op-actions">'+(status==='ABERTA'?'<button class="btn btn-primary" '+(canStart?'':'disabled title="Confirme a escala de pelo menos um motorista antes de iniciar."')+' onclick="event.stopPropagation();iniciarOperacaoCentro(\''+esc(o.id)+'\')">▶ Iniciar operação</button>':'')+'<button class="btn btn-secondary" '+(canClose?'':'disabled title="Saldo, viagens e participações ainda possuem pendências."')+' onclick="event.stopPropagation();confirmarConclusaoCentro(\''+esc(o.id)+'\')">Encerrar operação</button></div>';
     return '<tr class="center-op-row '+(running?'is-running':'')+'" data-op-row="'+esc(o.id)+'" onclick="alternarDetalhesOperacaoCentro(\''+esc(o.id)+'\')" aria-expanded="false"><td><button class="center-op-toggle" type="button" tabindex="-1"><span class="chevron">▶</span>'+esc(o.nome||'Operação')+'</button></td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+drivers.length+'</td><td class="center-op-progress-cell"><div class="center-op-progress-line"><strong>'+esc(num(o.viagensRealizadas))+' / '+esc(num(o.viagensPrevistas))+'</strong><span>'+pct.toFixed(0)+'%</span></div><div class="center-progress-track"><div class="center-progress-fill" style="width:'+pct.toFixed(1)+'%"></div></div><span class="muted small">'+esc(num(o.viagensPrevistas-o.viagensRealizadas))+' viagens pendentes</span></td><td><strong>'+esc(num(o.toneladasMovimentadas))+' / '+esc(num(o.volumeTotal))+' TON</strong><div class="muted small">Saldo: '+esc(num(o.saldo))+' TON</div></td><td><span class="center-op-status '+statusClass+'">'+esc(statusLabel)+'</span></td></tr><tr class="center-op-detail-row" data-op-detail="'+esc(o.id)+'" hidden><td colspan="6"><div class="center-op-driver-panel"><h3>♙ Motoristas da operação ('+drivers.length+')</h3><div class="table-wrap"><table class="center-op-driver-table"><thead><tr><th>Motorista</th><th>Operação</th><th>Conjunto</th><th>Situação atual</th><th>Origem / Destino</th><th>Última atualização</th></tr></thead><tbody>'+driverRows+'</tbody></table></div>'+actions+'</div></td></tr>';
   }
@@ -1321,7 +1321,7 @@
     const root=document.getElementById('details-content-'+id);if(!root)return;
     root.querySelectorAll('[data-op-tab]').forEach(b=>b.classList.toggle('active',b.dataset.opTab===tab));
     root.querySelectorAll('[data-op-panel]').forEach(p=>p.classList.toggle('hidden',p.dataset.opPanel!==tab));
-    if(tab==='escala'&&ftCandidatosOperacaoCache[id])renderListaCandidatosOperacao(id,'todos');
+    if(tab==='escala'){carregarPlanoEscalaPorDestino(id);if(ftCandidatosOperacaoCache[id])renderListaCandidatosOperacao(id,'todos');}
     if(tab==='equipe')renderEquipeOperacao(id);
     if(tab==='viagens')renderViagensOperacao(id);
     if(tab==='pesagens')renderPesagensOperacao(id);
