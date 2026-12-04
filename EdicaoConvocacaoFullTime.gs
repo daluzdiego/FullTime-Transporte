@@ -222,7 +222,7 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
     const candidates=ordenarCandidatosOperacaoFullTime(token,operacaoId),candidate=candidates.find(x=>String(x.id)===conjuntoId);
     if(!candidate||candidate.eligible!==true)throw new Error('O conjunto não está elegível. Atualize a análise de candidatos e confira documentos, capacidade e disponibilidade.');
     const sh=getSheet_('PARTICIPACAO_OPERACOES'),map=FT_CONV_ensureHeaders_(sh,FT_CONVOCACAO_CFG_20261110.PARTICIPACAO_HEADERS),rows=sh.getDataRange().getValues();
-    const ds=getSheet_('DESTINOS_OPERACAO'),dm=FT_AUTO_MAP_(ds),drows=ds.getDataRange().getValues(),dest=drows.slice(1).find(r=>String(r[dm.ID]||'')===destinoId&&String(r[dm.OPERACAO_ID]||'')===operacaoId);
+    const ds=getSheet_('DESTINOS_OPERACAO');let dm=FT_AUTO_MAP_(ds);if(dm.MOTORISTAS_NECESSARIOS===undefined){ds.getRange(1,ds.getLastColumn()+1).setValue('MOTORISTAS_NECESSARIOS');dm=FT_AUTO_MAP_(ds);}const drows=ds.getDataRange().getValues(),dest=drows.slice(1).find(r=>String(r[dm.ID]||'')===destinoId&&String(r[dm.OPERACAO_ID]||'')===operacaoId);
     if(!dest)throw new Error('Destino não pertence à operação selecionada.');
     const vagasAutorizadas=Number(dest[dm.MOTORISTAS_NECESSARIOS]||0);
     if(!Number.isInteger(vagasAutorizadas)||vagasAutorizadas<1||vagasAutorizadas>40)throw new Error('Defina primeiro as vagas desse destino no planejamento da escala.');
