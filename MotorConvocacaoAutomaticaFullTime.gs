@@ -135,11 +135,18 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
   const candidates=ordenarCandidatosOperacaoFullTime(token,opId).filter(x=>{const driver=String(x.driverId||'');if(x.eligible!==true||!driver||seenDrivers.has(driver))return false;seenDrivers.add(driver);return true;});
   if(candidates.length<remainingTotal)throw new Error('Há '+candidates.length+' conjunto(s) elegível(is) disponível(is), mas faltam '+remainingTotal+' motorista(s) para completar as vagas ainda abertas. Ajuste as quantidades ou regularize a frota.');
   FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates);
-  // Salva as vagas no próprio destino. Nenhum número global é gravado em OPERACOES.
-  groups.forEach(g=>{const index=drows.findIndex((r,i)=>i>0&&String(r[dmap.ID]||'')===g.id&&String(r[dmap.OPERACAO_ID]||'')===opId);if(index>=1)ds.getRange(index+1,dmap.MOTORISTAS_NECESSARIOS+1).setValue(g.vagas);});
+  // Salva vagas e fila de forma coordenada; se a gravação da fila falhar, restaura as vagas anteriores.
+  const quotaSnapshots=groups.map(g=>{const index=drows.findIndex((r,i)=>i>0&&String(dmap.ID!==undefined?r[dmap.ID]:'')===g.id&&String(dmap.OPERACAO_ID!==undefined?r[dmap.OPERACAO_ID]:'')===opId);return {row:index+1,old:index>=1?drows[index][dmap.MOTORISTAS_NECESSARIOS]:''};});
   const allCandidates=groups.flatMap(g=>g.lista.map(c=>Object.assign({},c,{destinoOperacaoId:g.id,destinoOperacaoNome:g.nome})));
   q={id:'AUTO-'+Utilities.getUuid(),operacaoId:opId,vagas:totalVagas,lista:allCandidates,destinos:groups,cursor:0,aceitas:0,pendentes:[],status:'EM_ANDAMENTO',criadaEm:new Date().toISOString()};
-  all[opId]=q;FT_AUTO_WRITE_(all);FT_AUTO_TRIGGER_();
+  all[opId]=q;
+  try{
+   groups.forEach(g=>{const index=drows.findIndex((r,i)=>i>0&&String(r[dmap.ID]||'')===g.id&&String(r[dmap.OPERACAO_ID]||'')===opId);if(index>=1)ds.getRange(index+1,dmap.MOTORISTAS_NECESSARIOS+1).setValue(g.vagas);});
+   FT_AUTO_WRITE_(all);FT_AUTO_TRIGGER_();
+  }catch(saveError){
+   quotaSnapshots.forEach(x=>{if(x.row>1)ds.getRange(x.row,dmap.MOTORISTAS_NECESSARIOS+1).setValue(x.old);});
+   throw new Error('Não foi possível salvar a fila da escala. As vagas anteriores foram restauradas. '+saveError.message);
+  }
  }finally{lock.releaseLock();}
  const r=FT_processarFilasConvocacaoAutomatica();
  return {ok:true,id:q.id,vagas:q.vagas,destinos:q.destinos.map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas})),totalElegiveis:q.lista.length,ofertasIniciais:r.ofertasCriadas||0,message:'Escala distribuída por destino e convocações iniciadas. O sistema respeitará as vagas de cada destino e chamará os próximos elegíveis em caso de recusa ou expiração.'};
@@ -234,13 +241,21 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
     if(add>0)throw new Error('Não foi possível completar a fila adicional do destino '+g.nome+'. Nenhuma convocação foi enviada.');
    });
   }
+  const oldQueue=JSON.parse(JSON.stringify(all));
+  const quotaSnapshots=candidatesByGroup.map(x=>({row:x.dest.row,old:x.dest.values[dmap.MOTORISTAS_NECESSARIOS]}));
   candidatesByGroup.forEach(x=>{
    const g=x.group;g.vagas=req[String(g.id)];
-   ds.getRange(x.dest.row,dmap.MOTORISTAS_NECESSARIOS+1).setValue(g.vagas);
+   g.remaining=Math.max(0,Number(g.vagas||0)-Number(g.aceitas||0)-(g.pendentes||[]).length);
   });
   q.vagas=total;q.status='EM_ANDAMENTO';delete q.concluidaEm;delete q.motivoConclusao;
-  q.destinos.forEach(g=>{g.remaining=Math.max(0,Number(g.vagas||0)-Number(g.aceitas||0)-(g.pendentes||[]).length);});
-  FT_AUTO_WRITE_(all);FT_AUTO_TRIGGER_();
+  try{
+   candidatesByGroup.forEach(x=>ds.getRange(x.dest.row,dmap.MOTORISTAS_NECESSARIOS+1).setValue(x.group.vagas));
+   FT_AUTO_WRITE_(all);FT_AUTO_TRIGGER_();
+  }catch(saveError){
+   quotaSnapshots.forEach(x=>ds.getRange(x.row,dmap.MOTORISTAS_NECESSARIOS+1).setValue(x.old));
+   try{FT_AUTO_WRITE_(oldQueue);}catch(rollbackError){console.error('Falha ao restaurar fila anterior: '+rollbackError.message);}
+   throw new Error('Não foi possível salvar o novo planejamento. As vagas anteriores foram restauradas. '+saveError.message);
+  }
   result={ok:true,vagas:total,destinos:q.destinos.map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas,aceitas:g.aceitas||0,pendentes:(g.pendentes||[]).length,filaRestante:Math.max(0,(g.lista||[]).length-Number(g.cursor||0))})),message:'Planejamento atualizado. Aceites e convocações pendentes foram preservados; aumentos adicionam candidatos à fila do destino.'};
  }finally{lock.releaseLock();}
  const processed=FT_processarFilasConvocacaoAutomatica();
