@@ -51,6 +51,28 @@ function ftSolAIMetadata_(rowValues, columns) {
  * Interpreta uma solicitação já registrada.
  * Não altera MENSAGEM_BRUTA e não cria operação/carga.
  */
+
+/** Extrai apenas fatos associados a rótulos explícitos em mensagens estruturadas. */
+function ftSolExtractStructuredFacts_(original) {
+  var lines=String(original||'').replace(/\r/g,'').split('\n').map(function(x){return x.trim();});
+  function field(label){var prefix=label.toLowerCase()+':';for(var i=0;i<lines.length;i++){if(lines[i].toLowerCase().indexOf(prefix)===0)return lines[i].slice(prefix.length).trim();}return '';}
+  function dateISO(v){var s=String(v||'').trim().replace(/[.,;]+$/,''),m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?m[3]+'-'+m[2]+'-'+m[1]:'';}
+  var facts={cliente:field('Cliente contratante'),nomeOperacao:field('Nome da operação'),origemDetalhada:field('Origem detalhada'),dataColeta:dateISO(field('Data absoluta da coleta')),tipoOperacao:field('Tipo de operação'),volume:field('Volume total previsto').replace(/[^0-9,.-]/g,''),unidadeVolume:'toneladas',destinos:[]};
+  var headingRe=/^(?:[-*•]\s*)?(?:\d+\.\s*)?([^:—–-]+)\s+[—–-]\s+(.+)$/;
+  for(var i=0;i<lines.length;i++){
+    var h=lines[i].match(headingRe);if(!h||!/\b(?:ltda|s\.?a\.?|empresa|distribuidora|ind[uú]stria|comercial|autope[cç]as)\b/i.test(h[2]))continue;
+    var city=h[1].replace(/^\d+\.\s*/,'').trim(),company=h[2].trim(),end=i+1;
+    while(end<lines.length){var next=lines[end].match(headingRe);if(next&&/\b(?:ltda|s\.?a\.?|empresa|distribuidora|ind[uú]stria|comercial|autope[cç]as)\b/i.test(next[2]))break;end++;}
+    var block=lines.slice(i,end),cargo='',volume='';
+    block.forEach(function(line){var cm=line.match(/^Carga\s*:\s*(.+)$/i);if(cm)cargo=cm[1].trim();var vm=line.match(/^Volume\s*:\s*([0-9.,]+)\s*(?:toneladas?|t)?\.?$/i);if(vm)volume=vm[1].replace(/\./g,'').replace(',','.');});
+    if(city&&company)facts.destinos.push({cliente:company,local:city,cidadeUf:/\/[A-Z]{2}$/i.test(city)?city:city+'/RS',produto:cargo,volume:volume,evidenciaVolume:block.join('\n'),dataPrevista:'',observacoes:''});
+    i=end-1;
+  }
+  return facts;
+}
+
+function ftSolNormalizeEvidenceText_(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\\s+/g,' ').trim();}
+
 /** Confere se o volume atribuído a um destino está sustentado por trecho literal da mensagem. */
 function ftSolVerifyDestinationVolumeEvidence_(original, destination) {
   destination = destination || {};
@@ -66,10 +88,10 @@ function ftSolVerifyDestinationVolumeEvidence_(original, destination) {
     return value.length >= 3 && lowerQuote.indexOf(value) >= 0;
   });
   return {
-    valid: !!quote && original.indexOf(quote) >= 0 && amountFound && identityFound,
+    valid: !!quote && ftSolNormalizeEvidenceText_(original).indexOf(ftSolNormalizeEvidenceText_(quote)) >= 0 && amountFound && identityFound,
     quote: quote,
     reason: !quote ? 'Trecho comprobatório ausente.' :
-      original.indexOf(quote) < 0 ? 'Trecho não aparece literalmente na mensagem original.' :
+      ftSolNormalizeEvidenceText_(original).indexOf(ftSolNormalizeEvidenceText_(quote)) < 0 ? 'Trecho não aparece literalmente na mensagem original.' :
       !identityFound ? 'Trecho não vincula o volume ao destino.' :
       !amountFound ? 'Trecho não contém o volume informado.' : ''
   };
@@ -107,6 +129,7 @@ function analisarSolicitacaoIAFullTime(token, id) {
     }
   }
   if (row < 0) throw new Error('Solicitação não encontrada.');
+  ftSolEnsureEditable_(sh, columns, row);
 
   var original = String(sh.getRange(row, columns.MENSAGEM_BRUTA).getValue() || '')
     .slice(0, FT_SOL_AI.MAX_TEXT);
@@ -119,7 +142,6 @@ function analisarSolicitacaoIAFullTime(token, id) {
     '- Não invente nem complete dados ausentes. Use string vazia quando não houver informação.',
     '- Preserve números, unidades, nomes e locais como foram informados.',
     '- Não transforme "amanhã" em uma data sem uma referência de data confiável. Registre a expressão literal em dataColetaTexto e deixe dataColeta vazia.',
-    '- Identifique a quantidade de motoristas/conjuntos solicitados quando informada. Não confunda quantidade de motoristas com quantidade de viagens.',
     '- Não exija quantidade prevista de viagens na solicitação. Se volume por viagem estiver explicitamente informado, a previsão poderá ser calculada internamente; caso contrário, mantenha viagens previstas vazias.',
     '- Em operações ligadas a navio, não confunda o volume total da carga do navio com o volume contratado pela Full Time. O volume da operação deve ser somente a quantidade que a Full Time efetivamente transportará, conforme informado; se não estiver claro, deixe pendente e pergunte. Nunca deduza que toda a carga do navio pertence à operação.',
     '- Pesos de balança podem variar. Preserve o peso real informado, não exija igualdade exata com estimativas e não recomende bloquear viagem por divergência de pesagem. Sinalize diferenças para conferência humana.',
@@ -136,9 +158,9 @@ function analisarSolicitacaoIAFullTime(token, id) {
     ' "resumo": string,',
     ' "dados": {',
     '  "cliente": string, "contato": string, "produto": string, "tipoCarga": string,',
-    '  "volume": string, "unidadeVolume": string, "volumePorViagem": string, "motoristasNecessarios": string, "viagensPrevistas": string,',
+    '  "volume": string, "unidadeVolume": string, "volumePorViagem": string, "viagensPrevistas": string,',
     '  "origem": string, "origemDetalhada": string, "destino": string, "destinoDetalhado": string,',
-    '  "destinos": [{"cliente": string, "local": string, "cidadeUf": string, "volume": string, "evidenciaVolume": string, "dataPrevista": string, "observacoes": string}],',
+    '  "destinos": [{"cliente": string, "local": string, "cidadeUf": string, "produto": string, "volume": string, "evidenciaVolume": string, "dataPrevista": string, "observacoes": string}],',
     '  "dataColetaTexto": string, "dataColeta": string, "horarioColeta": string,',
     '  "dataEntregaTexto": string, "dataEntrega": string, "horarioEntrega": string,',
     '  "tipoOperacao": string, "categoria": string, "nomeOperacao": string, "veiculoSolicitado": string, "frequencia": string,',
@@ -192,7 +214,7 @@ function analisarSolicitacaoIAFullTime(token, id) {
 
   var allowed = [
     'cliente', 'contato', 'produto', 'tipoCarga', 'volume', 'unidadeVolume',
-    'volumePorViagem', 'motoristasNecessarios', 'viagensPrevistas', 'origem', 'origemDetalhada',
+    'volumePorViagem', 'viagensPrevistas', 'origem', 'origemDetalhada',
     'destino', 'destinoDetalhado', 'dataColetaTexto', 'dataColeta',
     'horarioColeta', 'dataEntregaTexto', 'dataEntrega', 'horarioEntrega',
     'tipoOperacao', 'categoria', 'nomeOperacao', 'veiculoSolicitado',
@@ -202,7 +224,21 @@ function analisarSolicitacaoIAFullTime(token, id) {
   allowed.forEach(function (key) {
     data[key] = ftSolText_(result.dados[key], 500);
   });
-  data.destinos = Array.isArray(result.dados.destinos) ? result.dados.destinos.slice(0,50).map(function (x) { x=x||{}; return {cliente:ftSolText_(x.cliente||x.empresa,160),local:ftSolText_(x.local||x.destino||x.endereco,220),cidadeUf:ftSolText_(x.cidadeUf||x.cidade,120),volume:ftSolText_(x.volume||x.volumePrevisto,40),evidenciaVolume:ftSolText_(x.evidenciaVolume,700),dataPrevista:ftSolText_(x.dataPrevista,10),observacoes:ftSolText_(x.observacoes,500)}; }) : [];
+  data.destinos = Array.isArray(result.dados.destinos) ? result.dados.destinos.slice(0,50).map(function (x) { x=x||{}; return {cliente:ftSolText_(x.cliente||x.empresa,160),local:ftSolText_(x.local||x.destino||x.endereco,220),cidadeUf:ftSolText_(x.cidadeUf||x.cidade,120),produto:ftSolText_(x.produto||x.carga||x.tipoCarga,300),volume:ftSolText_(x.volume||x.volumePrevisto,40),evidenciaVolume:ftSolText_(x.evidenciaVolume,700),dataPrevista:ftSolText_(x.dataPrevista,10),observacoes:ftSolText_(x.observacoes,500)}; }) : [];
+
+  // Complementa a resposta generativa com extração determinística de rótulos explícitos.
+  var structured=ftSolExtractStructuredFacts_(original);
+  ['cliente','nomeOperacao','origemDetalhada','dataColeta','tipoOperacao','volume','unidadeVolume'].forEach(function(k){if(structured[k])data[k]=structured[k];});
+  if(structured.destinos.length)data.destinos=structured.destinos;
+  if(!data.nomeOperacao){var opName=String(original).match(/operação\s+(OPERAÇÃO\s+[^\n.]+)/i);if(opName)data.nomeOperacao=ftSolText_(opName[1],160);}
+  data.origemDetalhada=String(data.origemDetalhada||'').replace(/[.;]+$/,'');
+  if(structured.destinos.length){
+    var allStructuredDestinationsComplete=structured.destinos.every(function(x){return !!x.cliente&&!!x.local&&!!x.volume&&!!x.produto;});
+    result.camposPendentes=result.camposPendentes.filter(function(item){var label=String(item||'');return !/^Volume do destino \d+ não comprovado na mensagem original$/i.test(label)&&!(allStructuredDestinationsComplete&&/^(Empresa|Local|Carga|Volume) do destino \d+$/i.test(label));});
+    result.perguntas=result.perguntas.filter(function(item){return !/^Qual é o volume contratado para o destino /i.test(String(item||''));});
+  }
+  var resolvedLabels={cliente:!!data.cliente,nomeOperacao:!!data.nomeOperacao,origemDetalhada:!!data.origemDetalhada,dataColeta:!!data.dataColeta,volume:!!data.volume};
+  result.camposPendentes=result.camposPendentes.filter(function(item){var key=String(item||'').trim();return !(resolvedLabels.cliente&&/^cliente$/i.test(key))&&!(resolvedLabels.nomeOperacao&&/^nomeOperacao|nome da operação$/i.test(key))&&!(resolvedLabels.origemDetalhada&&/origemDetalhada|origem identificável/i.test(key))&&!(resolvedLabels.dataColeta&&/dataColeta|data absoluta válida da coleta/i.test(key))&&!(resolvedLabels.volume&&/peso\/volume total/i.test(key));});
 
   // Volume só é aceito quando existe evidência literal que o vincule ao destino.
   data.destinos.forEach(function(destination, index) {
@@ -227,6 +263,10 @@ function analisarSolicitacaoIAFullTime(token, id) {
   var totalDeclared = ftSolNumber_(data.volume);
   var distributed = data.destinos.reduce(function(sum, destination) { return sum + ftSolNumber_(destination.volume); }, 0);
   data.saldoNaoDistribuido = totalDeclared > 0 ? Math.max(0, totalDeclared - distributed) : 0;
+  if(data.destinos.length && data.saldoNaoDistribuido<=0.000001){
+    result.camposPendentes=result.camposPendentes.filter(function(x){return !/saldo não distribuído|destinação do saldo/i.test(String(x||''));});
+    result.perguntas=result.perguntas.filter(function(x){return !/saldo não distribuído|destinação do saldo/i.test(String(x||''));});
+  }
   if (data.destinos.length && data.saldoNaoDistribuido > 0.000001) {
     var residualQuestion = 'Há ' + data.saldoNaoDistribuido + ' toneladas sem destino confirmado. Qual destino receberá esse saldo, ou ele deve permanecer sem distribuição?';
     if (!result.camposPendentes.some(function(x) { return /saldo|distribui/i.test(String(x)); })) result.camposPendentes.push('Confirmar a destinação do saldo não distribuído (' + data.saldoNaoDistribuido + ' t)');
@@ -560,3 +600,30 @@ function testarProtecaoVolumeDestinosFullTime() {
   Logger.log('FT_TESTE_PROTECAO_VOLUME_DESTINOS '+JSON.stringify(result));
   return result;
 }
+
+
+/** Teste determinístico da extração estruturada de oito destinos; não acessa serviços nem planilhas. */
+function testarExtracaoEstruturadaOitoDestinosFullTime() {
+  var sample=[
+    'Cliente contratante: Transportadora Horizonte Sul Ltda.',
+    'Origem detalhada: Terminal de Expedição Horizonte Sul, Rio Grande, Rio Grande do Sul.',
+    'Data absoluta da coleta: 2026-12-07.',
+    'Tipo de operação: Transporte direto.',
+    'Volume total previsto: 1.330 toneladas.',
+    'Pelotas — Empresa Destinatária Pelotas Ltda.','Carga: Produtos alimentícios industrializados.','Volume: 185 toneladas.',
+    'Canguçu — Distribuidora Canguçu Ltda.','Carga: Insumos agrícolas.','Volume: 96 toneladas.',
+    'Bagé — Materiais Bagé Ltda.','Carga: Materiais de construção.','Volume: 147 toneladas.',
+    'Santa Maria — Indústria Santa Maria Ltda.','Carga: Produtos químicos não perigosos, devidamente embalados.','Volume: 218 toneladas.',
+    'Porto Alegre — Comercial Porto Alegre Ltda.','Carga: Equipamentos industriais.','Volume: 132 toneladas.',
+    'Caxias do Sul — Indústria Caxias do Sul Ltda.','Carga: Matéria-prima para indústria.','Volume: 264 toneladas.',
+    'Passo Fundo — Distribuidora Passo Fundo Ltda.','Carga: Grãos ensacados.','Volume: 173 toneladas.',
+    'Erechim — Autopeças Erechim Ltda.','Carga: Peças e componentes automotivos.','Volume: 115 toneladas.'
+  ].join('\n\n');
+  var d=ftSolExtractStructuredFacts_(sample),sum=d.destinos.reduce(function(n,x){return n+ftSolNumber_(x.volume);},0);
+  var evidence=d.destinos.map(function(x){return ftSolVerifyDestinationVolumeEvidence_(sample,x).valid;});
+  var result={ok:d.cliente==='Transportadora Horizonte Sul Ltda.'&&d.dataColeta==='2026-12-07'&&d.destinos.length===8&&sum===1330&&evidence.every(Boolean)&&d.destinos.every(function(x){return !!x.produto;}),destinos:d.destinos.length,total:summationFix_(sum),evidenciasValidas:evidence.filter(Boolean).length,cargasIdentificadas:d.destinos.filter(function(x){return !!x.produto;}).length};
+  if(!result.ok)throw new Error('Falha na extração estruturada: '+JSON.stringify(result));
+  Logger.log('FT_TESTE_EXTRACAO_ESTRUTURADA_8_DESTINOS '+JSON.stringify(result));
+  return result;
+}
+function summationFix_(n){return Number(n.toFixed(3));}

@@ -3,7 +3,7 @@
  * Migração aditiva: não limpa nem reordena dados existentes.
  * A operação permanece única; destinos são parcelas vinculadas por OPERACAO_ID.
  */
-var FT_MVP_DESTINOS_HEADERS = ['ID','CRIADO_EM','OPERACAO_ID','ORDEM_ENTREGA','CLIENTE_DESTINO','LOCAL_ENTREGA','CIDADE_UF','VOLUME_PREVISTO_TONELADAS','VOLUME_ENTREGUE_TONELADAS','SALDO_TONELADAS','STATUS','DATA_PREVISTA','OBSERVACOES'];
+var FT_MVP_DESTINOS_HEADERS = ['ID','CRIADO_EM','OPERACAO_ID','ORDEM_ENTREGA','CLIENTE_DESTINO','LOCAL_ENTREGA','CIDADE_UF','PRODUTO_CARGA','VOLUME_PREVISTO_TONELADAS','VOLUME_ENTREGUE_TONELADAS','SALDO_TONELADAS','STATUS','DATA_PREVISTA','OBSERVACOES'];
 var FT_MVP_MOV_HEADERS = ['ID','DATA_HORA','OPERACAO_ID','PARTICIPACAO_ID','CONJUNTO_ID','TONELADAS','VIAGEM_CONCLUIDA','OBSERVACOES','REGISTRADO_POR','QUANTIDADE_VIAGENS','ID_DESTINO'];
 
 function ftMvpNorm_(v){return String(v==null?'':v).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9_]/g,'');}
@@ -44,12 +44,12 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var destinations=Array.isArray(data.destinos)?data.destinos:[];
  if(!date||!client||!name||!origin)throw new Error('Informe data, cliente responsável, nome da operação e origem.');
  if(!(volume>0&&isFinite(volume)))throw new Error('O volume total precisa ser maior que zero.');
- if(!(drivers>0&&drivers<=1000))throw new Error('Informe a quantidade inteira de motoristas necessários.');
+ if(!(drivers>=0&&drivers<=1000))throw new Error('Quantidade de motoristas inválida. Defina a quantidade na convocação da escala.');
  if(!(trips>=0&&trips<=100000))trips=0;
  if(!['PADRAO','ALTO_DESEMPENHO','MANOBRA_DIFICIL','PRAZO_NAVIO'].includes(category))throw new Error('Categoria de escala inválida.');
  if(!['DESCARGA_NAVIO','TRANSFERENCIA_FABRICAS','REMOCAO_INTERNA','OUTRA'].includes(type))throw new Error('Tipo de operação inválido.');
  if(!destinations.length)throw new Error('Cadastre pelo menos um destino. Para destino único, informe apenas uma linha.');
- var clean=destinations.map(function(d,i){var customer=ftMvpText_(d.cliente,160),place=ftMvpText_(d.local,220),city=ftMvpText_(d.cidadeUf,120),qty=ftMvpNum_(d.volume),due=ftMvpDate_(d.dataPrevista),obs=ftMvpText_(d.observacoes,500);if(!customer||!place)throw new Error('Destino '+(i+1)+': informe empresa e local de entrega.');if(!(qty>0&&isFinite(qty)))throw new Error('Destino '+(i+1)+': volume precisa ser maior que zero.');return {ordem:i+1,cliente:customer,local:place,cidade:city,volume:qty,data:due,obs:obs};});
+ var clean=destinations.map(function(d,i){var customer=ftMvpText_(d.cliente,160),place=ftMvpText_(d.local,220),city=ftMvpText_(d.cidadeUf,120),cargo=ftMvpText_(d.produto||d.carga,300),qty=ftMvpNum_(d.volume),due=ftMvpDate_(d.dataPrevista),obs=ftMvpText_(d.observacoes,500);if(!customer||!place)throw new Error('Destino '+(i+1)+': informe empresa e local de entrega.');if(!(qty>0&&isFinite(qty)))throw new Error('Destino '+(i+1)+': volume precisa ser maior que zero.');return {ordem:i+1,cliente:customer,local:place,cidade:city,produto:cargo,volume:qty,data:due,obs:obs};});
  var allocated=clean.reduce(function(sum,d){return sum+d.volume;},0);ftMvpValidateAllocation_(volume,allocated);
  var ops=ftMvpSheet_('OPERACOES'),dest=ftMvpSheet_('DESTINOS_OPERACAO'),opMap=ftMvpMap_(ops),destMap=ftMvpMap_(dest);
  if(opMap.MOTORISTAS_NECESSARIOS===undefined){ops.getRange(1,ops.getLastColumn()+1).setValue('MOTORISTAS_NECESSARIOS');opMap=ftMvpMap_(ops);}
@@ -61,7 +61,7 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var lock=LockService.getScriptLock();lock.waitLock(20000);var opRow=-1,added=[];
  try{
   ftMvpWriteObject_(ops,opData);opRow=ops.getLastRow();
-  clean.forEach(function(d){var did=Utilities.getUuid();ftMvpWriteObject_(dest,{ID:did,CRIADO_EM:now,OPERACAO_ID:id,ORDEM_ENTREGA:d.ordem,CLIENTE_DESTINO:d.cliente,LOCAL_ENTREGA:d.local,CIDADE_UF:d.cidade,VOLUME_PREVISTO_TONELADAS:d.volume,VOLUME_ENTREGUE_TONELADAS:0,SALDO_TONELADAS:d.volume,STATUS:'PENDENTE',DATA_PREVISTA:d.data,OBSERVACOES:d.obs});added.push(did);});
+  clean.forEach(function(d){var did=Utilities.getUuid();ftMvpWriteObject_(dest,{ID:did,CRIADO_EM:now,OPERACAO_ID:id,ORDEM_ENTREGA:d.ordem,CLIENTE_DESTINO:d.cliente,LOCAL_ENTREGA:d.local,CIDADE_UF:d.cidade,PRODUTO_CARGA:d.produto,VOLUME_PREVISTO_TONELADAS:d.volume,VOLUME_ENTREGUE_TONELADAS:0,SALDO_TONELADAS:d.volume,STATUS:'PENDENTE',DATA_PREVISTA:d.data,OBSERVACOES:d.obs});added.push(did);});
  }catch(err){
   var dRows=ftMvpReadRows_(dest),dId=ftMvpMap_(dest).ID,dOp=ftMvpMap_(dest).OPERACAO_ID;
   for(var z=dRows.length-1;z>=0;z--)if(String(dRows[z].values[dOp])===id)dest.deleteRow(dRows[z].row);
@@ -76,7 +76,7 @@ function _ftMvpAuditSafe_(s,a,id,d){try{ftMvpAudit_(s,a,id,d);}catch(e){console.
 function listarDestinosOperacaoFullTime(token,operacaoId){
  var s=obterSessao_(token);exigirAdmin_(s);operacaoId=ftMvpText_(operacaoId,100);if(!operacaoId)throw new Error('Informe a operação.');
  var ssId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');if(!ssId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');var sh=SpreadsheetApp.openById(ssId).getSheetByName('DESTINOS_OPERACAO');if(!sh)return [];var map=ftMvpMap_(sh),rows=ftMvpReadRows_(sh),get=function(r,k){var i=map[ftMvpNorm_(k)];return i===undefined?'':r.values[i];};
- return rows.filter(function(r){return String(get(r,'OPERACAO_ID'))===operacaoId;}).map(function(r){return {id:String(get(r,'ID')),ordem:Number(get(r,'ORDEM_ENTREGA')||0),cliente:String(get(r,'CLIENTE_DESTINO')||''),local:String(get(r,'LOCAL_ENTREGA')||''),cidadeUf:String(get(r,'CIDADE_UF')||''),previsto:ftMvpNum_(get(r,'VOLUME_PREVISTO_TONELADAS')),entregue:ftMvpNum_(get(r,'VOLUME_ENTREGUE_TONELADAS')),saldo:ftMvpNum_(get(r,'SALDO_TONELADAS')),status:String(get(r,'STATUS')||''),dataPrevista:String(get(r,'DATA_PREVISTA')||''),observacoes:String(get(r,'OBSERVACOES')||'')};}).sort(function(a,b){return a.ordem-b.ordem;});
+ return rows.filter(function(r){return String(get(r,'OPERACAO_ID'))===operacaoId;}).map(function(r){return {id:String(get(r,'ID')),ordem:Number(get(r,'ORDEM_ENTREGA')||0),cliente:String(get(r,'CLIENTE_DESTINO')||''),local:String(get(r,'LOCAL_ENTREGA')||''),cidadeUf:String(get(r,'CIDADE_UF')||''),produto:String(get(r,'PRODUTO_CARGA')||''),previsto:ftMvpNum_(get(r,'VOLUME_PREVISTO_TONELADAS')),entregue:ftMvpNum_(get(r,'VOLUME_ENTREGUE_TONELADAS')),saldo:ftMvpNum_(get(r,'SALDO_TONELADAS')),status:String(get(r,'STATUS')||''),dataPrevista:String(get(r,'DATA_PREVISTA')||''),observacoes:String(get(r,'OBSERVACOES')||'')};}).sort(function(a,b){return a.ordem-b.ordem;});
 }
 
 function simularRateioProporcionalDestinosFullTime(token,operacaoId){

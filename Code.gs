@@ -1432,3 +1432,43 @@ function FT_DIAGNOSTICAR_PORTAL_OFERTAS_20261113() {
   Logger.log('FULL TIME — DIAGNÓSTICO PORTAL x CONVOCAÇÃO: '+JSON.stringify(result));
   return result;
 }
+
+
+/**
+ * Exclusão lógica protegida de operação.
+ * Nunca apaga linhas, destinos, tickets, comprovantes ou histórico.
+ * Só permite marcar EXCLUIDA uma operação ABERTA sem qualquer vínculo operacional.
+ */
+function excluirOperacaoSeguraFullTime(token, operacaoId) {
+  const session=obterSessao_(token); exigirAdmin_(session);
+  operacaoId=texto_(operacaoId,100);
+  if(!operacaoId)throw new Error('Informe a operação que deseja excluir.');
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try {
+    const registryId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');if(!registryId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
+    const ss=SpreadsheetApp.openById(registryId);
+    const ops=ss.getSheetByName('OPERACOES');if(!ops)throw new Error('Guia OPERACOES não encontrada.');
+    const grid=ops.getDataRange().getValues(),headers=(grid[0]||[]).map(v=>String(v||'').trim().toUpperCase()),ix={};
+    headers.forEach((h,i)=>{if(h&&ix[h]===undefined)ix[h]=i;});
+    if(ix.ID===undefined||ix.STATUS===undefined)throw new Error('Estrutura de OPERACOES incompatível. Exclusão bloqueada.');
+    const rowIndex=grid.findIndex((r,i)=>i>0&&String(r[ix.ID]||'')===operacaoId);
+    if(rowIndex<1)throw new Error('Operação não encontrada.');
+    const row=grid[rowIndex],status=String(row[ix.STATUS]||'').trim().toUpperCase();
+    if(status!=='ABERTA')throw new Error('Somente operações com status ABERTA podem ser excluídas. Operações antigas, em andamento ou concluídas devem ser encerradas/inativadas, nunca apagadas.');
+    const dependencies=['PARTICIPACAO_OPERACOES','MOVIMENTACOES_OPERACAO','TICKETS','ALOCACAO_DESTINOS','CONTROLE_EQUIPE_OPERACAO'];
+    const linked=[];
+    dependencies.forEach(name=>{
+      const sh=ss.getSheetByName(name);if(!sh||sh.getLastRow()<2)return;
+      const h=sh.getRange(1,1,1,sh.getLastColumn()).getDisplayValues()[0].map(v=>String(v||'').trim().toUpperCase());
+      const col=h.indexOf('OPERACAO_ID');
+      if(col<0)throw new Error('Não foi possível verificar vínculos na guia '+name+'. Exclusão bloqueada por segurança.');
+      const values=sh.getRange(2,col+1,sh.getLastRow()-1,1).getDisplayValues();
+      const count=values.filter(v=>String(v[0]||'')===operacaoId).length;
+      if(count)linked.push(name+': '+count);
+    });
+    if(linked.length)throw new Error('Exclusão bloqueada. A operação possui histórico/vínculos: '+linked.join('; ')+'. Nenhum dado foi alterado.');
+    ops.getRange(rowIndex+1,ix.STATUS+1).setValue('EXCLUIDA');
+    if(typeof auditar_==='function')auditar_(session,'EXCLUSAO_LOGICA','OPERACAO',operacaoId,'Operação marcada como EXCLUIDA; dados preservados integralmente.');
+    return {ok:true,id:operacaoId,status:'EXCLUIDA',message:'Operação marcada como excluída. Nenhuma linha, destino ou histórico foi apagado.'};
+  } finally {lock.releaseLock();}
+}
