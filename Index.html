@@ -1494,6 +1494,11 @@
       '<div class="ops-tab-panel hidden" data-op-panel="documentos"><div id="op-documentos-'+esc(id)+'"></div></div>'+
       '<div class="ops-tab-panel hidden" data-op-panel="historico"><div id="op-historico-'+esc(id)+'"></div></div></section>';
     if(activeTab==='escala'){carregarPlanoEscalaPorDestino(id);renderListaCandidatosOperacao(id,'todos');}
+    if(activeTab==='equipe')renderEquipeOperacao(id);
+    if(activeTab==='viagens')renderViagensOperacao(id);
+    if(activeTab==='pesagens')renderPesagensOperacao(id);
+    if(activeTab==='documentos')renderDocumentosOperacao(id);
+    if(activeTab==='historico')renderHistoricoOperacao(id);
   }
   function showDetalhesOperacao(id){
     const row=document.getElementById('details-row-'+id),content=document.getElementById('details-content-'+id);
