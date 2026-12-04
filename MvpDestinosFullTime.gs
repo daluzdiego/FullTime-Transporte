@@ -233,3 +233,84 @@ function testarRegrasMvpDestinosFullTime(){
 function diagnosticarCadastroManualMvpFullTime(token){
  var s=obterSessao_(token);exigirAdmin_(s);return {ok:true,endpoint:'salvarOperacaoComDestinosFullTime',dependenciaIA:false,guiaDestinos:'DESTINOS_OPERACAO',aprovacaoAutomatica:false};
 }
+
+/**
+ * Auditoria de integridade relacional dos destinos.
+ * SOMENTE LEITURA: não cria colunas, não altera status e não grava dados.
+ * Compatível com movimentos/participações legados sem destino informado.
+ */
+function auditarIntegridadeMvpDestinosFullTime(){
+ var id=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');
+ if(!id)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
+ var ss=SpreadsheetApp.openById(id),names=['OPERACOES','DESTINOS_OPERACAO','MOVIMENTACOES_OPERACAO','PARTICIPACAO_OPERACOES'],sheets={};
+ names.forEach(function(n){sheets[n]=ss.getSheetByName(n);if(!sheets[n])throw new Error('Guia ausente: '+n);});
+ var maps={},rows={};
+ names.forEach(function(n){maps[n]=ftMvpMap_(sheets[n]);rows[n]=ftMvpReadRows_(sheets[n]);});
+ function col(n,k){return ftMvpCol_(maps[n],k);}
+ function val(n,r,k){return r.values[col(n,k)];}
+ function key(v){return String(v==null?'':v).trim();}
+ function add(msg){result.ok=false;result.alertas.push(msg);}
+ var result={ok:true,modo:'SOMENTE_LEITURA',contagens:{operacoes:rows.OPERACOES.length,destinos:rows.DESTINOS_OPERACAO.length,movimentacoes:rows.MOVIMENTACOES_OPERACAO.length,participacoes:rows.PARTICIPACAO_OPERACOES.length},alertas:[]};
+ var ops={},destinos={},plannedByOp={},deliveredByDest={},movementCountByDest={};
+ rows.OPERACOES.forEach(function(r){
+  var oid=key(val('OPERACOES',r,'ID'));
+  if(!oid){add('Operação sem ID na linha '+r.row+'.');return;}
+  if(ops[oid])add('ID de operação duplicado: '+oid+'.');
+  else ops[oid]=r;
+ });
+ rows.DESTINOS_OPERACAO.forEach(function(r){
+  var did=key(val('DESTINOS_OPERACAO',r,'ID')),oid=key(val('DESTINOS_OPERACAO',r,'OPERACAO_ID'));
+  if(!did){add('Destino sem ID na linha '+r.row+'.');return;}
+  if(destinos[did]){add('ID de destino duplicado: '+did+'.');return;}
+  destinos[did]=r;
+  if(!ops[oid])add('Destino '+did+' referencia operação inexistente: '+(oid||'(vazio)')+'.');
+  var planned=ftMvpNum_(val('DESTINOS_OPERACAO',r,'VOLUME_PREVISTO_TONELADAS'));
+  var delivered=ftMvpNum_(val('DESTINOS_OPERACAO',r,'VOLUME_ENTREGUE_TONELADAS'));
+  var balance=ftMvpNum_(val('DESTINOS_OPERACAO',r,'SALDO_TONELADAS'));
+  if(!(planned>0&&isFinite(planned)))add('Destino '+did+' possui volume previsto inválido.');
+  if(delivered<0||!isFinite(delivered))add('Destino '+did+' possui volume entregue inválido.');
+  if(balance<0||!isFinite(balance))add('Destino '+did+' possui saldo inválido.');
+  plannedByOp[oid]=(plannedByOp[oid]||0)+planned;
+ });
+ Object.keys(plannedByOp).forEach(function(oid){
+  if(!ops[oid])return;
+  var total=ftMvpNum_(val('OPERACOES',ops[oid],'VOLUME_TOTAL_TONELADAS'));
+  if(plannedByOp[oid]>total+0.000001)add('Soma dos volumes previstos dos destinos da operação '+oid+' excede o volume total ('+plannedByOp[oid]+' > '+total+' t).');
+ });
+ rows.MOVIMENTACOES_OPERACAO.forEach(function(r){
+  var did=key(val('MOVIMENTACOES_OPERACAO',r,'ID_DESTINO'));
+  if(!did)return; // movimento legado sem destino: preservado e fora desta validação
+  var dest=destinos[did],oid=key(val('MOVIMENTACOES_OPERACAO',r,'OPERACAO_ID'));
+  if(!dest){add('Movimentação na linha '+r.row+' referencia destino inexistente: '+did+'.');return;}
+  var destOp=key(val('DESTINOS_OPERACAO',dest,'OPERACAO_ID'));
+  if(destOp!==oid)add('Movimentação na linha '+r.row+' aponta para destino de outra operação.');
+  var tons=ftMvpNum_(val('MOVIMENTACOES_OPERACAO',r,'TONELADAS'));
+  if(!(tons>0&&isFinite(tons)))add('Movimentação na linha '+r.row+' possui tonelagem inválida.');
+  deliveredByDest[did]=(deliveredByDest[did]||0)+tons;
+  movementCountByDest[did]=(movementCountByDest[did]||0)+1;
+  var pid=key(val('MOVIMENTACOES_OPERACAO',r,'PARTICIPACAO_ID'));
+  if(pid){
+   var linked=rows.PARTICIPACAO_OPERACOES.find(function(p){return key(val('PARTICIPACAO_OPERACOES',p,'ID'))===pid;});
+   if(!linked)add('Movimentação na linha '+r.row+' referencia participação inexistente: '+pid+'.');
+   else if(key(val('PARTICIPACAO_OPERACOES',linked,'OPERACAO_ID'))!==oid)add('Movimentação na linha '+r.row+' referencia participação de outra operação.');
+  }
+ });
+ Object.keys(movementCountByDest).forEach(function(did){
+  var dest=destinos[did],stored=ftMvpNum_(val('DESTINOS_OPERACAO',dest,'VOLUME_ENTREGUE_TONELADAS')),sum=deliveredByDest[did]||0;
+  if(Math.abs(stored-sum)>0.000001)add('Destino '+did+' diverge: volume entregue na guia ('+stored+' t) difere das movimentações vinculadas ('+sum+' t).');
+ });
+ rows.PARTICIPACAO_OPERACOES.forEach(function(r){
+  var did=key(val('PARTICIPACAO_OPERACOES',r,'DESTINO_OPERACAO_ID'));
+  if(!did)return; // participação histórica sem destino: não é alterada nem tratada como erro
+  var dest=destinos[did],oid=key(val('PARTICIPACAO_OPERACOES',r,'OPERACAO_ID'));
+  if(!dest){add('Participação na linha '+r.row+' referencia destino inexistente: '+did+'.');return;}
+  if(key(val('DESTINOS_OPERACAO',dest,'OPERACAO_ID'))!==oid)add('Participação na linha '+r.row+' referencia destino de outra operação.');
+ });
+ Logger.log('FT_MVP_INTEGRIDADE_DESTINOS '+JSON.stringify(result));
+ return result;
+}
+
+/** Atalho público para executar a auditoria de integridade pelo editor Apps Script. */
+function FT_AUDITAR_INTEGRIDADE_MVP_DESTINOS(){
+ return auditarIntegridadeMvpDestinosFullTime();
+}
