@@ -69,6 +69,7 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var clean=destinations.map(function(d,i){var customer=ftMvpText_(d.cliente,160),place=ftMvpText_(d.local,220),city=ftMvpText_(d.cidadeUf,120),qty=ftMvpNum_(d.volume),due=ftMvpDate_(d.dataPrevista),obs=ftMvpText_(d.observacoes,500);if(!customer||!place)throw new Error('Destino '+(i+1)+': informe empresa e local de entrega.');if(!(qty>0&&isFinite(qty)))throw new Error('Destino '+(i+1)+': volume precisa ser maior que zero.');return {ordem:i+1,cliente:customer,local:place,cidade:city,volume:qty,data:due,obs:obs};});
  var allocated=clean.reduce(function(sum,d){return sum+d.volume;},0);ftMvpValidateAllocation_(volume,allocated);
  var ops=ftMvpSheet_('OPERACOES'),dest=ftMvpSheet_('DESTINOS_OPERACAO'),opMap=ftMvpMap_(ops),destMap=ftMvpMap_(dest);
+ var missingDestHeaders=FT_MVP_DESTINOS_HEADERS.filter(function(h){return destMap[ftMvpNorm_(h)]===undefined;});if(missingDestHeaders.length){dest.getRange(1,dest.getLastColumn()+1,1,missingDestHeaders.length).setValues([missingDestHeaders]);destMap=ftMvpMap_(dest);}
  // Se o campo Produto/Carga ainda não existir na base, adiciona o nome canônico ao final,
  // sem alterar a posição nem o conteúdo de qualquer coluna existente.
  if(opMap.PRODUTO_SERVICO===undefined){ops.getRange(1,ops.getLastColumn()+1).setValue('PRODUTO_SERVICO');opMap=ftMvpMap_(ops);}
