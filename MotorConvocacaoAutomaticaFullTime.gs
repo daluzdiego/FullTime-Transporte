@@ -363,7 +363,7 @@ function FT_AUTO_PROCESSAR_GRUPOS_(opId,q,sh,m,rows,agenda){
   g.aceitas=accepted;g.pendentes=pending;
   while(g.aceitas+g.pendentes.length<Number(g.vagas||0)&&g.cursor<(g.lista||[]).length){
    const candidate=g.lista[g.cursor++];
-   const already=rows.slice(1).some(r=>String(r[m.OPERACAO_ID]||'')===String(opId)&&String(r[m.MOTORISTA_ID]||'')===String(candidate.motoristaId)&&['NAO_RESPONDEU','EXPIRADA','RECUSADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase())&&String(r[m.DESTINO_OPERACAO_ID]||'')===String(g.id));
+   const already=rows.slice(1).some(r=>String(r[m.OPERACAO_ID]||'')===String(opId)&&String(r[m.MOTORISTA_ID]||'')===String(candidate.motoristaId)&&['NAO_RESPONDEU','EXPIRADA','RECUSADA','CANCELADA_ADMIN','CANCELADA_SUBSTITUICAO','CANCELADA_REPROGRAMACAO','CANCELADA_OPERACAO','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase())&&String(r[m.DESTINO_OPERACAO_ID]||'')===String(g.id));
    if(already)continue;
    const busy=rows.slice(1).some(r=>{
     const st=String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
