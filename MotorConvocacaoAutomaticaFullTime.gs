@@ -117,8 +117,13 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
   if(Object.keys(requestedMap).some(id=>!groups.some(g=>g.id===id)))throw new Error('Foi informado um destino que não pertence à operação.');
   const totalVagas=groups.reduce((n,g)=>n+g.vagas,0);
   if(totalVagas<1||totalVagas>40)throw new Error('A soma das vagas por destino deve ficar entre 1 e 40 motoristas.');
-  const ps=getSheet_('PARTICIPACAO_OPERACOES'),pm=FT_AUTO_prepararCabecalhosDestino_(ps),participations=ps.getDataRange().getValues();
-  groups.forEach(g=>{g.aceitas=participations.slice(1).filter(r=>String(r[pm.OPERACAO_ID]||'')===opId&&String(r[pm.DESTINO_OPERACAO_ID]||'')===g.id&&['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;g.remaining=Math.max(0,g.vagas-g.aceitas);});
+  const ps=getSheet_('PARTICIPACAO_OPERACOES'),pm=FT_AUTO_prepararCabecalhosDestino_(ps),participations=ps.getDataRange().getValues(),currentAgenda=FT_AUTO_agendaAtual_(opId);
+  groups.forEach(g=>{
+   const related=participations.slice(1).filter(r=>String(r[pm.OPERACAO_ID]||'')===opId&&String(r[pm.DESTINO_OPERACAO_ID]||'')===g.id);
+   g.aceitas=related.filter(r=>['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
+   g.pendentes=related.filter(r=>{if(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase()!=='OFERTADA'||!FT_AUTO_agendaOfertaIgual_(r,pm,currentAgenda))return false;const raw=r[pm.EXPIRA_EM],ex=raw instanceof Date?raw.getTime():new Date(raw).getTime();return isFinite(ex)&&ex>Date.now();}).map(r=>String(r[pm.ID]||''));
+   g.remaining=Math.max(0,g.vagas-g.aceitas-g.pendentes.length);
+  });
   const remainingTotal=groups.reduce((n,g)=>n+g.remaining,0);
   if(remainingTotal<1)throw new Error('Todos os motoristas planejados para estes destinos já aceitaram. Nenhuma convocação adicional foi criada.');
   const candidates=ordenarCandidatosOperacaoFullTime(token,opId).filter(x=>x.eligible===true);
