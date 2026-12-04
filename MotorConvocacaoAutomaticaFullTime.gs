@@ -161,8 +161,8 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
 function FT_AUTO_VALIDAR_AJUSTE_VAGAS_(anterior,novo,aceitas,pendentes){
  anterior=Number(anterior||0);novo=Number(novo);aceitas=Number(aceitas||0);pendentes=Number(pendentes||0);
  if(!Number.isInteger(novo)||novo<0||novo>40)throw new Error('A quantidade de vagas deve ser um número inteiro entre 0 e 40.');
- if(novo<aceitas+pendentes)throw new Error('Não é possível reduzir para '+novo+' vaga(s): já existem '+aceitas+' aceite(s) e '+pendentes+' convocação(ões) aguardando resposta neste destino. Resolva as ofertas pendentes antes de reduzir.');
- return {anterior:anterior,novo:novo,ocupadas:aceitas+pendentes,delta:novo-anterior};
+ if(novo<aceitas)throw new Error('Não é possível reduzir para '+novo+' vaga(s): já existem '+aceitas+' motorista(s) que aceitaram ou estão vinculados. Aceites nunca são removidos.');
+ return {anterior:anterior,novo:novo,ocupadas:aceitas+pendentes,delta:novo-anterior,cancelarPendentes:Math.max(0,aceitas+pendentes-novo)};
 }
 
 /**
@@ -213,14 +213,14 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
    if(!dest)throw new Error('A fila contém destino que não existe mais na operação: '+id);
    const related=parts.slice(1).filter(r=>String(r[pm.OPERACAO_ID]||'')===opId&&String(r[pm.DESTINO_OPERACAO_ID]||'')===id);
    const accepted=related.filter(r=>['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
-   const pending=related.filter(r=>{
-    if(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase()!=='OFERTADA'||!FT_AUTO_agendaOfertaIgual_(r,pm,agenda))return false;
+   const pendingRows=parts.slice(1).map((r,i)=>({r:r,row:i+2})).filter(x=>{
+    const r=x.r;if(String(r[pm.OPERACAO_ID]||'')!==opId||String(r[pm.DESTINO_OPERACAO_ID]||'')!==id||String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase()!=='OFERTADA'||!FT_AUTO_agendaOfertaIgual_(r,pm,agenda))return false;
     const raw=r[pm.EXPIRA_EM],exp=raw instanceof Date?raw.getTime():new Date(raw).getTime();return isFinite(exp)&&exp>Date.now();
-   }).length;
-   const next=req[id],change=FT_AUTO_VALIDAR_AJUSTE_VAGAS_(g.vagas,next,accepted,pending);
-   g.aceitas=accepted;g.pendentes=related.filter(r=>{if(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase()!=='OFERTADA'||!FT_AUTO_agendaOfertaIgual_(r,pm,agenda))return false;const raw=r[pm.EXPIRA_EM],exp=raw instanceof Date?raw.getTime():new Date(raw).getTime();return isFinite(exp)&&exp>Date.now();}).map(r=>String(r[pm.ID]||''));
+   });
+   const pending=pendingRows.length,next=req[id],change=FT_AUTO_VALIDAR_AJUSTE_VAGAS_(g.vagas,next,accepted,pending);
+   g.aceitas=accepted;g.pendentes=pendingRows.map(x=>String(x.r[pm.ID]||''));
    g.remaining=Math.max(0,next-accepted-pending);
-   candidatesByGroup.push({group:g,dest:dest,change:change,accepted:accepted,pending:pending});
+   candidatesByGroup.push({group:g,dest:dest,change:change,accepted:accepted,pending:pending,pendingRows:pendingRows});
   });
   const need=candidatesByGroup.reduce((n,x)=>n+Math.max(0,x.change.delta),0);
   if(need>0){
@@ -247,8 +247,26 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
   }
   const oldQueue=JSON.parse(JSON.stringify(all));
   const quotaSnapshots=candidatesByGroup.map(x=>({row:x.dest.row,old:x.dest.values[dmap.MOTORISTAS_NECESSARIOS]}));
+  const cancellationSnapshots=[];
   candidatesByGroup.forEach(x=>{
-   const g=x.group;g.vagas=req[String(g.id)];
+   const g=x.group,idsToCancel=new Set();
+   if(x.change.cancelarPendentes>0){
+    const newest=x.pendingRows.slice().sort((a,b)=>{
+     const av=a.r[pm.OFERTADA_EM] instanceof Date?a.r[pm.OFERTADA_EM].getTime():new Date(a.r[pm.OFERTADA_EM]||0).getTime();
+     const bv=b.r[pm.OFERTADA_EM] instanceof Date?b.r[pm.OFERTADA_EM].getTime():new Date(b.r[pm.OFERTADA_EM]||0).getTime();
+     return bv-av;
+    }).slice(0,x.change.cancelarPendentes);
+    newest.forEach(p=>{
+     const r=p.r,snapshot={row:p.row,status:r[pm.STATUS_PARTICIPACAO],respondida:pm.RESPONDIDA_EM===undefined?undefined:r[pm.RESPONDIDA_EM],motivo:pm.MOTIVO===undefined?undefined:r[pm.MOTIVO],observacoes:pm.OBSERVACOES_OFERTA===undefined?undefined:r[pm.OBSERVACOES_OFERTA],ofertaId:String(r[pm.ID]||''),motoristaId:String(r[pm.MOTORISTA_ID]||''),conjuntoId:String(r[pm.CONJUNTO_ID]||'')};
+     cancellationSnapshots.push(snapshot);idsToCancel.add(snapshot.ofertaId);
+     ps.getRange(p.row,pm.STATUS_PARTICIPACAO+1).setValue('CANCELADA_REDUCAO_VAGAS');
+     if(pm.RESPONDIDA_EM!==undefined)ps.getRange(p.row,pm.RESPONDIDA_EM+1).setValue(new Date());
+     if(pm.MOTIVO!==undefined)ps.getRange(p.row,pm.MOTIVO+1).setValue('Convocação cancelada porque Bruno reduziu as vagas do destino antes do aceite.');
+     if(pm.OBSERVACOES_OFERTA!==undefined)ps.getRange(p.row,pm.OBSERVACOES_OFERTA+1).setValue('Cancelada por redução de vagas em '+new Date().toISOString()+'.');
+    });
+   }
+   g.pendentes=(g.pendentes||[]).filter(id=>!idsToCancel.has(String(id)));
+   g.vagas=req[String(g.id)];
    g.remaining=Math.max(0,Number(g.vagas||0)-Number(g.aceitas||0)-(g.pendentes||[]).length);
   });
   q.vagas=total;q.status='EM_ANDAMENTO';delete q.concluidaEm;delete q.motivoConclusao;
@@ -257,9 +275,18 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
    FT_AUTO_WRITE_(all);FT_AUTO_TRIGGER_();
   }catch(saveError){
    quotaSnapshots.forEach(x=>ds.getRange(x.row,dmap.MOTORISTAS_NECESSARIOS+1).setValue(x.old));
+   cancellationSnapshots.forEach(x=>{
+    ps.getRange(x.row,pm.STATUS_PARTICIPACAO+1).setValue(x.status);
+    if(pm.RESPONDIDA_EM!==undefined)ps.getRange(x.row,pm.RESPONDIDA_EM+1).setValue(x.respondida);
+    if(pm.MOTIVO!==undefined)ps.getRange(x.row,pm.MOTIVO+1).setValue(x.motivo);
+    if(pm.OBSERVACOES_OFERTA!==undefined)ps.getRange(x.row,pm.OBSERVACOES_OFERTA+1).setValue(x.observacoes);
+   });
    try{FT_AUTO_WRITE_(oldQueue);}catch(rollbackError){console.error('Falha ao restaurar fila anterior: '+rollbackError.message);}
-   throw new Error('Não foi possível salvar o novo planejamento. As vagas anteriores foram restauradas. '+saveError.message);
+   throw new Error('Não foi possível salvar o novo planejamento. As vagas e ofertas anteriores foram restauradas. '+saveError.message);
   }
+  cancellationSnapshots.forEach(x=>{
+   if(typeof FT_CONV_appendEvent_==='function')FT_CONV_appendEvent_({tipo:'OFERTA_CANCELADA_REDUCAO_VAGAS',operacaoId:opId,motoristaId:x.motoristaId,conjuntoId:x.conjuntoId,anterior:'OFERTADA',nova:'CANCELADA_REDUCAO_VAGAS',motivo:'Vaga removida pelo administrador antes do aceite.',autor:session.login||'ADMIN',ofertaId:x.ofertaId});
+  });
   result={ok:true,vagas:total,destinos:q.destinos.map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas,aceitas:g.aceitas||0,pendentes:(g.pendentes||[]).length,filaRestante:Math.max(0,(g.lista||[]).length-Number(g.cursor||0))})),message:'Planejamento atualizado. Aceites e convocações pendentes foram preservados; aumentos adicionam candidatos à fila do destino.'};
  }finally{lock.releaseLock();}
  const processed=FT_processarFilasConvocacaoAutomatica();
@@ -275,9 +302,10 @@ function FT_atualizarPlanejamentoVagasPorDestinoFullTime(token,data){
 function FT_TESTAR_AJUSTE_VAGAS_POR_DESTINO_(){
  const ok1=FT_AUTO_VALIDAR_AJUSTE_VAGAS_(2,4,1,1).delta===2;
  const ok2=FT_AUTO_VALIDAR_AJUSTE_VAGAS_(4,3,1,1).delta===-1;
- let rejected=false;try{FT_AUTO_VALIDAR_AJUSTE_VAGAS_(4,1,1,1);}catch(e){rejected=/não é possível reduzir/i.test(e.message);}
+ const cancel=FT_AUTO_VALIDAR_AJUSTE_VAGAS_(4,1,1,2).cancelarPendentes===2;
+ let rejected=false;try{FT_AUTO_VALIDAR_AJUSTE_VAGAS_(4,0,1,1);}catch(e){rejected=/aceites nunca são removidos/i.test(e.message);}
  let invalid=false;try{FT_AUTO_VALIDAR_AJUSTE_VAGAS_(2,41,0,0);}catch(e){invalid=/entre 0 e 40/i.test(e.message);}
- const result={ok:ok1&&ok2&&rejected&&invalid,testes:4,aumento:ok1,reducaoSemCancelarOferta:ok2,bloqueiaReducaoAbaixoDeAceitesEPendentes:rejected,bloqueiaAcimaDoLimite:invalid,modo:'SOMENTE_CALCULO_SEM_PLANILHA_SEM_CONVOCACAO'};
+ const result={ok:ok1&&ok2&&cancel&&rejected&&invalid,testes:5,aumento:ok1,reducaoPreservandoAceites:ok2,cancelaSomenteOfertasPendentesExcedentes:cancel,bloqueiaReducaoAbaixoDeAceites:rejected,bloqueiaAcimaDoLimite:invalid,modo:'SOMENTE_CALCULO_SEM_PLANILHA_SEM_CONVOCACAO'};
  if(!result.ok)throw new Error('Falha no teste de ajuste de vagas: '+JSON.stringify(result));
  Logger.log('FT_TESTE_AJUSTE_VAGAS_DESTINO '+JSON.stringify(result));return result;
 }
