@@ -71,6 +71,8 @@ function ftSolExtractStructuredFacts_(original) {
   return facts;
 }
 
+function ftSolNormalizeEvidenceText_(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\\s+/g,' ').trim();}
+
 /** Confere se o volume atribuído a um destino está sustentado por trecho literal da mensagem. */
 function ftSolVerifyDestinationVolumeEvidence_(original, destination) {
   destination = destination || {};
@@ -86,10 +88,10 @@ function ftSolVerifyDestinationVolumeEvidence_(original, destination) {
     return value.length >= 3 && lowerQuote.indexOf(value) >= 0;
   });
   return {
-    valid: !!quote && original.indexOf(quote) >= 0 && amountFound && identityFound,
+    valid: !!quote && ftSolNormalizeEvidenceText_(original).indexOf(ftSolNormalizeEvidenceText_(quote)) >= 0 && amountFound && identityFound,
     quote: quote,
     reason: !quote ? 'Trecho comprobatório ausente.' :
-      original.indexOf(quote) < 0 ? 'Trecho não aparece literalmente na mensagem original.' :
+      ftSolNormalizeEvidenceText_(original).indexOf(ftSolNormalizeEvidenceText_(quote)) < 0 ? 'Trecho não aparece literalmente na mensagem original.' :
       !identityFound ? 'Trecho não vincula o volume ao destino.' :
       !amountFound ? 'Trecho não contém o volume informado.' : ''
   };
