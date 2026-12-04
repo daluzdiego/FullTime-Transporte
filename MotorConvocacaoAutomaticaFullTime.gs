@@ -61,10 +61,10 @@ function FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates){
  const remainingTotal=(groups||[]).reduce((n,g)=>n+Math.max(0,Number(g.remaining)||0),0);
  if(remainingTotal<1)throw new Error('Não há vagas restantes para distribuir.');
  if((candidates||[]).length<remainingTotal)throw new Error('Candidatos elegíveis insuficientes para as vagas restantes.');
- const active=(groups||[]).filter(g=>Number(g.remaining||0)>0).sort((a,b)=>(Number(b.volume||0)/Number(b.remaining||1))-(Number(a.volume||0)/Number(a.remaining||1))||String(a.id).localeCompare(String(b.id)));
+ const active=(groups||[]).filter(g=>Number(g.remaining||0)>0).sort((a,b)=>(Number(b.volume||0)/Number(b.vagas||1))-(Number(a.volume||0)/Number(a.vagas||1))||String(a.id).localeCompare(String(b.id)));
  const extra=candidates.length-remainingTotal,shares=active.map(g=>({g,n:Math.floor(extra*Number(g.remaining||0)/remainingTotal)}));
  let distributed=shares.reduce((n,x)=>n+x.n,0),left=extra-distributed;
- shares.sort((a,b)=>(Number(b.g.volume||0)/Number(b.g.remaining||1))-(Number(a.g.volume||0)/Number(a.g.remaining||1)));
+ shares.sort((a,b)=>(Number(b.g.volume||0)/Number(b.g.vagas||1))-(Number(a.g.volume||0)/Number(a.g.vagas||1)));
  for(let i=0;i<left;i++)shares[i%shares.length].n++;
  let cursor=0;
  shares.forEach(x=>{
@@ -355,7 +355,7 @@ function FT_AUTO_enviarLembretesEmail_(sh,m,rows){
 }
 function FT_AUTO_PROCESSAR_GRUPOS_(opId,q,sh,m,rows,agenda){
  let created=0;
- (q.destinos||[]).forEach(g=>{
+ (q.destinos||[]).slice().sort((a,b)=>(Number(b.volume||0)/Math.max(1,Number(b.vagas||0)))-(Number(a.volume||0)/Math.max(1,Number(a.vagas||0)))).forEach(g=>{
   let accepted=0,pending=[];
   rows.slice(1).forEach((r,i)=>{
    if(String(r[m.OPERACAO_ID]||'')!==String(opId)||String(r[m.DESTINO_OPERACAO_ID]||'')!==String(g.id))return;
@@ -384,7 +384,7 @@ function FT_AUTO_PROCESSAR_GRUPOS_(opId,q,sh,m,rows,agenda){
    if(already)continue;
    const busy=rows.slice(1).some(r=>{
     const st=String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
-    if(!['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(st))return false;
+    if(!['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(st))return false;
     if(st==='OFERTADA'){const raw=r[m.EXPIRA_EM],expiry=raw instanceof Date?raw.getTime():new Date(raw).getTime();if(!isFinite(expiry)||expiry<=Date.now())return false;}
     return String(r[m.CONJUNTO_ID]||'')===String(candidate.conjuntoId)||String(r[m.MOTORISTA_ID]||'')===String(candidate.motoristaId);
    });
@@ -440,7 +440,7 @@ function FT_processarFilasConvocacaoAutomatica(){
     if(alreadyInOperation)continue;
     const busy=rows.slice(1).some(r=>{
       const st=String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
-      if(!['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(st))return false;
+      if(!['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(st))return false;
       if(st==='OFERTADA'){const raw=r[m.EXPIRA_EM],expiry=raw instanceof Date?raw.getTime():new Date(raw).getTime();if(!isFinite(expiry)||expiry<=Date.now())return false;}
       return String(r[m.CONJUNTO_ID]||'')===String(c.conjuntoId)||String(r[m.MOTORISTA_ID]||'')===String(c.motoristaId);
     });
