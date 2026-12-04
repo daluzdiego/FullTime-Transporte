@@ -295,7 +295,7 @@ function prepararBaseOperacionalFullTime() {
       // TOTAL_VIAGENS_CONCLUIDAS é alias compatível de VIAGENS_REALIZADAS.
       const norm = v => String(v || '').trim().toUpperCase();
       const existing = row.map(norm);
-      const aliases = { VIAGENS_REALIZADAS: ['VIAGENS_REALIZADAS','TOTAL_VIAGENS_CONCLUIDAS'] };
+      const aliases = { VIAGENS_REALIZADAS: ['VIAGENS_REALIZADAS','TOTAL_VIAGENS_CONCLUIDAS'], PRODUTO_SERVICO: ['PRODUTO_SERVICO','PRODUTO_CARGA','PRODUTO'] };
       const missing = headers.filter(h => {
         const alternatives = aliases[h] || [h];
         return !alternatives.some(a => existing.indexOf(norm(a)) !== -1);
@@ -472,6 +472,14 @@ function ftOperationHeaderMap_(sh) {
   if (map.VIAGENS_REALIZADAS === undefined && map.TOTAL_VIAGENS_CONCLUIDAS !== undefined) {
     map.VIAGENS_REALIZADAS = map.TOTAL_VIAGENS_CONCLUIDAS;
   }
+  // Produto/Carga é um único campo lógico, mesmo quando a planilha usa cabeçalho legado.
+  const productCol = map.PRODUTO_SERVICO !== undefined ? map.PRODUTO_SERVICO
+    : (map.PRODUTO_CARGA !== undefined ? map.PRODUTO_CARGA : map.PRODUTO);
+  if (productCol !== undefined) {
+    map.PRODUTO_SERVICO = productCol;
+    map.PRODUTO_CARGA = productCol;
+    map.PRODUTO = productCol;
+  }
   return map;
 }
 function ftOperationAppendFullTime_(sh, data) {
@@ -482,7 +490,7 @@ function ftOperationAppendFullTime_(sh, data) {
     const col = map[String(key).toUpperCase()];
     if (col !== undefined) row[col] = data[key];
   });
-  ['ID','CRIADO_EM','STATUS','DATA_OPERACAO','CLIENTE','NOME_OPERACAO','ORIGEM','DESTINO','CATEGORIA','VOLUME_TOTAL_TONELADAS','TOTAL_VIAGENS_PREVISTAS','SALDO_TONELADAS','OBSERVACOES','CRIADO_POR','VIAGENS_REALIZADAS','TIPO_OPERACAO'].forEach(key => {
+  ['ID','CRIADO_EM','STATUS','DATA_OPERACAO','CLIENTE','NOME_OPERACAO','ORIGEM','DESTINO','CATEGORIA','VOLUME_TOTAL_TONELADAS','TOTAL_VIAGENS_PREVISTAS','SALDO_TONELADAS','OBSERVACOES','CRIADO_POR','VIAGENS_REALIZADAS','TIPO_OPERACAO','PRODUTO_SERVICO'].forEach(key => {
     if (map[key] === undefined) throw new Error('A guia OPERACOES não possui a coluna necessária: '+key);
   });
   sh.appendRow(row);
