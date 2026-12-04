@@ -228,6 +228,12 @@ function analisarSolicitacaoIAFullTime(token, id) {
   var structured=ftSolExtractStructuredFacts_(original);
   ['cliente','nomeOperacao','origemDetalhada','dataColeta','tipoOperacao','volume','unidadeVolume'].forEach(function(k){if(structured[k])data[k]=structured[k];});
   if(structured.destinos.length)data.destinos=structured.destinos;
+  if(structured.destinos.length){
+    result.camposPendentes=result.camposPendentes.filter(function(item){return !/^Volume do destino \d+ não comprovado na mensagem original$/i.test(String(item||''));});
+    result.perguntas=result.perguntas.filter(function(item){return !/^Qual é o volume contratado para o destino /i.test(String(item||''));});
+  }
+  var resolvedLabels={cliente:!!data.cliente,origemDetalhada:!!data.origemDetalhada,dataColeta:!!data.dataColeta,volume:!!data.volume};
+  result.camposPendentes=result.camposPendentes.filter(function(item){var key=String(item||'').trim();return !(resolvedLabels.cliente&&/^cliente$/i.test(key))&&!(resolvedLabels.origemDetalhada&&/origemDetalhada|origem identificável/i.test(key))&&!(resolvedLabels.dataColeta&&/dataColeta|data absoluta válida da coleta/i.test(key))&&!(resolvedLabels.volume&&/peso\/volume total/i.test(key));});
 
   // Volume só é aceito quando existe evidência literal que o vincule ao destino.
   data.destinos.forEach(function(destination, index) {
@@ -585,3 +591,30 @@ function testarProtecaoVolumeDestinosFullTime() {
   Logger.log('FT_TESTE_PROTECAO_VOLUME_DESTINOS '+JSON.stringify(result));
   return result;
 }
+
+
+/** Teste determinístico da extração estruturada de oito destinos; não acessa serviços nem planilhas. */
+function testarExtracaoEstruturadaOitoDestinosFullTime() {
+  var sample=[
+    'Cliente contratante: Transportadora Horizonte Sul Ltda.',
+    'Origem detalhada: Terminal de Expedição Horizonte Sul, Rio Grande, Rio Grande do Sul.',
+    'Data absoluta da coleta: 2026-12-07.',
+    'Tipo de operação: Transporte direto.',
+    'Volume total previsto: 1.330 toneladas.',
+    'Pelotas — Empresa Destinatária Pelotas Ltda.','Carga: Produtos alimentícios industrializados.','Volume: 185 toneladas.',
+    'Canguçu — Distribuidora Canguçu Ltda.','Carga: Insumos agrícolas.','Volume: 96 toneladas.',
+    'Bagé — Materiais Bagé Ltda.','Carga: Materiais de construção.','Volume: 147 toneladas.',
+    'Santa Maria — Indústria Santa Maria Ltda.','Carga: Produtos químicos não perigosos, devidamente embalados.','Volume: 218 toneladas.',
+    'Porto Alegre — Comercial Porto Alegre Ltda.','Carga: Equipamentos industriais.','Volume: 132 toneladas.',
+    'Caxias do Sul — Indústria Caxias do Sul Ltda.','Carga: Matéria-prima para indústria.','Volume: 264 toneladas.',
+    'Passo Fundo — Distribuidora Passo Fundo Ltda.','Carga: Grãos ensacados.','Volume: 173 toneladas.',
+    'Erechim — Autopeças Erechim Ltda.','Carga: Peças e componentes automotivos.','Volume: 115 toneladas.'
+  ].join('\n');
+  var d=ftSolExtractStructuredFacts_(sample),sum=d.destinos.reduce(function(n,x){return n+ftSolNumber_(x.volume);},0);
+  var evidence=d.destinos.map(function(x){return ftSolVerifyDestinationVolumeEvidence_(sample,x).valid;});
+  var result={ok:d.cliente==='Transportadora Horizonte Sul Ltda.'&&d.dataColeta==='2026-12-07'&&d.destinos.length===8&&sum===1330&&evidence.every(Boolean)&&d.destinos.every(function(x){return !!x.produto;}),destinos:d.destinos.length,total:summationFix_(sum),evidenciasValidas:evidence.filter(Boolean).length,cargasIdentificadas:d.destinos.filter(function(x){return !!x.produto;}).length};
+  if(!result.ok)throw new Error('Falha na extração estruturada: '+JSON.stringify(result));
+  Logger.log('FT_TESTE_EXTRACAO_ESTRUTURADA_8_DESTINOS '+JSON.stringify(result));
+  return result;
+}
+function summationFix_(n){return Number(n.toFixed(3));}
