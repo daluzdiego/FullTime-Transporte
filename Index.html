@@ -1330,22 +1330,43 @@
   }
   function renderEquipeOperacao(id){
     const host=document.getElementById('op-equipe-'+id);if(!host)return;
+    host.innerHTML='<div class="empty">Carregando equipe e destinos da operação…</div>';
+    google.script.run.withSuccessHandler(destinos=>renderEquipeOperacaoComDestinos(id,Array.isArray(destinos)?destinos:[]))
+      .withFailureHandler(err=>{if(host)host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível carregar os destinos da equipe.')+'</div>';})
+      .listarDestinosOperacaoFullTime(authToken,id);
+  }
+  function renderEquipeOperacaoComDestinos(id,destinations){
+    const host=document.getElementById('op-equipe-'+id);if(!host)return;
     const parts=(dashboard?.participacoesOperacoes||[]).filter(p=>String(p.campos?.[0]||'')===String(id));
     const sets=dashboard?.conjuntos||[],drivers=dashboard?.motoristas||[],candidates=(ftCandidatosOperacaoCache[id]||[]).filter(x=>x.eligible===true);
     const label=(rows,key)=>{const x=rows.find(r=>String(r.id)===String(key));return x?String(x.campos?.[0]||x.nome||key):key||'—';};
-    host.innerHTML=parts.length?'<div class="table-wrap"><table class="ops-inner-table"><thead><tr><th>Motorista</th><th>Conjunto</th><th>Status</th><th>Viagens concluídas</th><th>Toneladas</th><th>Gestão da convocação</th></tr></thead><tbody>'+parts.map(p=>{
-      const status=String(p.campos?.[3]||'').toUpperCase(),offerId=String(p.id||''),currentSet=String(p.campos?.[1]||'');
+    const destinationOptions=destinations.filter(d=>Number(d.motoristasNecessarios||0)>0).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.cliente+' — '+d.local)+' ('+Number(d.motoristasNecessarios)+' vagas)</option>').join('');
+    const destinationName=p=>p.camposPorNome?.DESTINO_OPERACAO_NOME||destinations.find(d=>String(d.id)===String(p.camposPorNome?.DESTINO_OPERACAO_ID))?.local||'Destino não definido';
+    host.innerHTML=parts.length?'<div class="table-wrap"><table class="ops-inner-table"><thead><tr><th>Motorista</th><th>Conjunto</th><th>Destino</th><th>Status</th><th>Viagens concluídas</th><th>Toneladas</th><th>Gestão da convocação</th></tr></thead><tbody>'+parts.map(p=>{
+      const status=String(p.camposPorNome?.STATUS_PARTICIPACAO||p.campos?.[3]||'').toUpperCase(),offerId=String(p.id||''),currentSet=String(p.camposPorNome?.CONJUNTO_ID||p.campos?.[1]||''),currentDestination=String(p.camposPorNome?.DESTINO_OPERACAO_ID||'');
       const options=candidates.filter(x=>String(x.id)!==currentSet).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.driverName||x.id)+' · '+esc(x.id)+'</option>').join('');
       const canReplace=['OFERTADA','RECUSADA','NAO_RESPONDEU','EXPIRADA'].includes(status);
-      const action=canReplace&&offerId&&options
-        ?'<div style="display:flex;gap:6px;min-width:280px;flex-wrap:wrap"><select id="replace-set-'+esc(offerId)+'" aria-label="Novo conjunto convocado"><option value="">Selecionar substituto</option>'+options+'</select><button class="btn btn-secondary" type="button" onclick="substituirConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Substituir</button>'+(status==='OFERTADA'?'<button class="btn btn-danger" type="button" onclick="retirarConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Retirar</button>':'')+'</div>'
-        :canReplace?'Sem substituto elegível disponível no momento':(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(status)?'Bloqueado após confirmação do motorista':'—');
-      return '<tr><td>'+esc(label(drivers,p.campos?.[2]))+'</td><td>'+esc(label(sets,currentSet))+'</td><td>'+statusBadge(status||'—')+'</td><td>'+esc(p.campos?.[8]||'0')+'</td><td>'+esc(p.campos?.[7]||'0')+' t</td><td>'+action+'</td></tr>';
-    }).join('')+'</tbody></table></div><p class="muted small">Somente ofertas ainda pendentes podem ser substituídas. Após o aceite, o registro fica protegido e qualquer mudança exige um procedimento operacional próprio, com histórico.</p>':'<div class="ops-empty-state">Nenhum conjunto foi designado para esta operação ainda.</div>';
+      const replaceAction=canReplace&&offerId&&options?'<div style="display:flex;gap:6px;min-width:250px;flex-wrap:wrap"><select id="replace-set-'+esc(offerId)+'" aria-label="Novo conjunto convocado"><option value="">Selecionar substituto</option>'+options+'</select><button class="btn btn-secondary" type="button" onclick="substituirConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Substituir conjunto</button>'+(status==='OFERTADA'?'<button class="btn btn-danger" type="button" onclick="retirarConvocadoPendenteUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Retirar</button>':'')+'</div>':'';
+      const changeDestination=status==='OFERTADA'&&destinationOptions?'<div style="display:flex;gap:6px;min-width:230px;flex-wrap:wrap"><select id="destination-offer-'+esc(offerId)+'" aria-label="Alterar destino"><option value="">Alterar destino…</option>'+destinations.filter(d=>Number(d.motoristasNecessarios||0)>0).map(d=>'<option value="'+esc(d.id)+'" '+(String(d.id)===currentDestination?'selected':'')+'>'+esc(d.cliente+' — '+d.local)+'</option>').join('')+'</select><button class="btn btn-secondary" type="button" onclick="alterarDestinoConvocadoUI(\''+esc(id)+'\',\''+esc(offerId)+'\')">Salvar destino</button></div>':'';
+      const action=replaceAction+changeDestination||(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(status)?'Bloqueado após confirmação do motorista':'—');
+      return '<tr><td>'+esc(label(drivers,p.camposPorNome?.MOTORISTA_ID||p.campos?.[2]))+'</td><td>'+esc(label(sets,currentSet))+'</td><td>'+esc(destinationName(p))+'</td><td>'+statusBadge(status||'—')+'</td><td>'+esc(p.camposPorNome?.VIAGENS_CONCLUIDAS||p.campos?.[8]||'0')+'</td><td>'+esc(p.camposPorNome?.TONELADAS_MOVIMENTADAS||p.campos?.[9]||'0')+' t</td><td>'+action+'</td></tr>';
+    }).join('')+'</tbody></table></div><p class="muted small">O destino e o conjunto só podem ser alterados antes do aceite. Após a confirmação, o vínculo fica protegido e não pode ser removido nem substituído.</p>':'<div class="ops-empty-state">Nenhum conjunto foi designado para esta operação ainda.</div>';
     const addOptions=candidates.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.driverName||x.id)+' · '+esc(x.id)+'</option>').join('');
-    const addPanel='<div class="ops-tab-intro"><div><h3>Adicionar convocado manualmente</h3><p>Somente conjuntos elegíveis. A oferta será registrada como pendente e precisará de aceite.</p></div><select id="add-conjunto-'+esc(id)+'"><option value="">Selecionar conjunto elegível</option>'+addOptions+'</select><button class="btn btn-primary" type="button" '+(candidates.length?'':'disabled')+' onclick="adicionarConvocadoManualUI(\''+esc(id)+'\')">＋ Adicionar convocado</button></div>';
+    const addPanel='<div class="ops-tab-intro"><div><h3>Adicionar convocado manualmente</h3><p>Escolha um conjunto elegível e um destino com vagas disponíveis. A oferta precisará de aceite.</p></div><select id="add-destino-'+esc(id)+'"><option value="">Selecionar destino com vaga</option>'+destinationOptions+'</select><select id="add-conjunto-'+esc(id)+'"><option value="">Selecionar conjunto elegível</option>'+addOptions+'</select><button class="btn btn-primary" type="button" '+(candidates.length&&destinationOptions?'':'disabled')+' onclick="adicionarConvocadoManualUI(\''+esc(id)+'\')">＋ Adicionar convocado</button></div>';
     host.insertAdjacentHTML('afterbegin',addPanel);
   }
+  async function alterarDestinoConvocadoUI(operacaoId,ofertaId){
+    const destinoId=String(document.getElementById('destination-offer-'+ofertaId)?.value||'').trim();
+    if(!destinoId){toast('Selecione o novo destino.',true);return;}
+    if(!await uiConfirm('O destino desta convocação será alterado. A ação só é permitida antes do aceite do motorista.',{title:'Alterar destino da convocação',ok:'Alterar destino'}))return;
+    google.script.run.withSuccessHandler(res=>{
+      toast(res.message||'Destino alterado.');
+      google.script.run.withSuccessHandler(data=>{dashboard=parsePainelResponse(data);renderEquipeOperacao(operacaoId);})
+        .withFailureHandler(err=>toast(err.message||'Destino alterado, mas o painel não atualizou.',true)).obterPainelFullTime(authToken);
+    }).withFailureHandler(err=>toast(err.message||'Não foi possível alterar o destino.',true))
+      .FT_alterarDestinoConvocadoFullTime(authToken,ofertaId,destinoId,'Alteração solicitada pelo administrador antes do aceite.');
+  }
+
   async function substituirConvocadoPendenteUI(operacaoId,ofertaId){
     const select=document.getElementById('replace-set-'+ofertaId),novoConjuntoId=String(select?.value||'').trim();
     if(!novoConjuntoId){toast('Selecione o novo conjunto antes de substituir.',true);return;}
@@ -1361,8 +1382,8 @@
       .FT_substituirConvocadoPendenteFullTime(authToken,ofertaId,novoConjuntoId,'Substituição solicitada pelo administrador no painel da operação.');
   }
   async function adicionarConvocadoManualUI(operacaoId,fromScale){
-    const select=document.getElementById((fromScale?'add-conjunto-scale-':'add-conjunto-')+operacaoId),conjuntoId=String(select?.value||'').trim();
-    if(!conjuntoId){toast('Selecione um conjunto elegível.',true);return;}
+    const select=document.getElementById((fromScale?'add-conjunto-scale-':'add-conjunto-')+operacaoId),conjuntoId=String(select?.value||'').trim(),destinoId=String(document.getElementById('add-destino-'+operacaoId)?.value||'').trim();
+    if(!conjuntoId||!destinoId){toast('Selecione um conjunto elegível e um destino com vagas.',true);return;}
     if(!await uiConfirm('Será criada uma convocação manual para o conjunto escolhido. O motorista ainda precisará aceitar; nenhum aceite será presumido.',{title:'Adicionar convocado',ok:'Criar convocação'}))return;
     google.script.run.withSuccessHandler(res=>{
       toast(res.message||'Convocação criada.');
@@ -1374,7 +1395,7 @@
         }).withFailureHandler(err=>toast(err.message||'Convocação criada, mas a lista de elegíveis não atualizou.',true)).ordenarCandidatosOperacaoFullTime(authToken,operacaoId);
       }).withFailureHandler(err=>toast(err.message||'Convocação criada, mas o painel não atualizou.',true)).obterPainelFullTime(authToken);
     }).withFailureHandler(err=>toast(err.message||'Não foi possível criar a convocação manual.',true))
-      .FT_adicionarConvocadoManualFullTime(authToken,operacaoId,conjuntoId,'Convocação manual solicitada pelo administrador no painel.');
+      .FT_adicionarConvocadoManualFullTime(authToken,operacaoId,conjuntoId,'Convocação manual solicitada pelo administrador no painel.',destinoId);
   }
   async function retirarConvocadoPendenteUI(operacaoId,ofertaId){
     if(!await uiConfirm('A convocação pendente será retirada, sem apagar o histórico. Um motorista que já confirmou nunca pode ser removido por esta ação.',{title:'Retirar convocação',ok:'Retirar convocação',danger:true}))return;
