@@ -3,7 +3,7 @@
  * Migração aditiva: não limpa nem reordena dados existentes.
  * A operação permanece única; destinos são parcelas vinculadas por OPERACAO_ID.
  */
-var FT_MVP_DESTINOS_HEADERS = ['ID','CRIADO_EM','OPERACAO_ID','ORDEM_ENTREGA','CLIENTE_DESTINO','LOCAL_ENTREGA','CIDADE_UF','VOLUME_PREVISTO_TONELADAS','VOLUME_ENTREGUE_TONELADAS','SALDO_TONELADAS','STATUS','DATA_PREVISTA','OBSERVACOES'];
+var FT_MVP_DESTINOS_HEADERS = ['ID','CRIADO_EM','OPERACAO_ID','ORDEM_ENTREGA','CLIENTE_DESTINO','LOCAL_ENTREGA','CIDADE_UF','VOLUME_PREVISTO_TONELADAS','VOLUME_ENTREGUE_TONELADAS','SALDO_TONELADAS','STATUS','DATA_PREVISTA','OBSERVACOES','MOTORISTAS_NECESSARIOS'];
 var FT_MVP_MOV_HEADERS = ['ID','DATA_HORA','OPERACAO_ID','PARTICIPACAO_ID','CONJUNTO_ID','TONELADAS','VIAGEM_CONCLUIDA','OBSERVACOES','REGISTRADO_POR','QUANTIDADE_VIAGENS','ID_DESTINO'];
 
 function ftMvpNorm_(v){return String(v==null?'':v).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9_]/g,'');}
@@ -56,13 +56,12 @@ function prepararEstruturaMvpDestinosFullTime(){
 function salvarOperacaoComDestinosFullTime(token,data){var session=obterSessao_(token);exigirAdmin_(session);return ftMvpCreateOperationForSession_(session,data);}
 function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var date=ftMvpDate_(data.data),client=ftMvpText_(data.cliente,120),name=ftMvpText_(data.nome,160),origin=ftMvpText_(data.origem,180);
- var volume=ftMvpNum_(data.volumeTotal),trips=Math.floor(ftMvpNum_(data.viagensPrevistas)),drivers=Math.floor(ftMvpNum_(data.motoristasNecessarios)),product=ftMvpText_(data.produto,160),type=ftMvpText_(data.tipoOperacao||'OUTRA',40).toUpperCase(),category=ftMvpText_(data.categoria||'PADRAO',40).toUpperCase();
+ var volume=ftMvpNum_(data.volumeTotal),trips=Math.floor(ftMvpNum_(data.viagensPrevistas)),product=ftMvpText_(data.produto,160),type=ftMvpText_(data.tipoOperacao||'OUTRA',40).toUpperCase(),category=ftMvpText_(data.categoria||'PADRAO',40).toUpperCase();
  var distance=ftMvpNum_(data.distanciaKm),deliveryDate=ftMvpDate_(data.dataEntrega),windowStart=ftMvpText_(data.janelaInicio,5),windowEnd=ftMvpText_(data.janelaFim,5),duration=ftMvpNum_(data.tempoEstimadoHoras);
  if(data.distanciaKm!==''&&data.distanciaKm!=null&&!(distance>0))throw new Error('Distância deve ser maior que zero.');if(windowStart&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(windowStart))throw new Error('Janela inicial inválida.');if(windowEnd&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(windowEnd))throw new Error('Janela final inválida.');if(data.tempoEstimadoHoras!==''&&data.tempoEstimadoHoras!=null&&!(duration>0))throw new Error('Tempo estimado deve ser maior que zero.');
  var destinations=Array.isArray(data.destinos)?data.destinos:[];
  if(!date||!client||!name||!origin)throw new Error('Informe data, cliente responsável, nome da operação e origem.');
  if(!(volume>0&&isFinite(volume)))throw new Error('O volume total precisa ser maior que zero.');
- if(!(drivers>=0&&drivers<=1000))throw new Error('Quantidade inicial de motoristas inválida. A definição de vagas será feita por destino após iniciar a operação.');
  if(!(trips>=0&&trips<=100000))trips=0;
  if(!['PADRAO','ALTO_DESEMPENHO','MANOBRA_DIFICIL','PRAZO_NAVIO'].includes(category))throw new Error('Categoria de escala inválida.');
  if(!['DESCARGA_NAVIO','TRANSFERENCIA_FABRICAS','REMOCAO_INTERNA','OUTRA'].includes(type))throw new Error('Tipo de operação inválido.');
@@ -70,15 +69,14 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var clean=destinations.map(function(d,i){var customer=ftMvpText_(d.cliente,160),place=ftMvpText_(d.local,220),city=ftMvpText_(d.cidadeUf,120),qty=ftMvpNum_(d.volume),due=ftMvpDate_(d.dataPrevista),obs=ftMvpText_(d.observacoes,500);if(!customer||!place)throw new Error('Destino '+(i+1)+': informe empresa e local de entrega.');if(!(qty>0&&isFinite(qty)))throw new Error('Destino '+(i+1)+': volume precisa ser maior que zero.');return {ordem:i+1,cliente:customer,local:place,cidade:city,volume:qty,data:due,obs:obs};});
  var allocated=clean.reduce(function(sum,d){return sum+d.volume;},0);ftMvpValidateAllocation_(volume,allocated);
  var ops=ftMvpSheet_('OPERACOES'),dest=ftMvpSheet_('DESTINOS_OPERACAO'),opMap=ftMvpMap_(ops),destMap=ftMvpMap_(dest);
- if(opMap.MOTORISTAS_NECESSARIOS===undefined){ops.getRange(1,ops.getLastColumn()+1).setValue('MOTORISTAS_NECESSARIOS');opMap=ftMvpMap_(ops);}
  // Se o campo Produto/Carga ainda não existir na base, adiciona o nome canônico ao final,
  // sem alterar a posição nem o conteúdo de qualquer coluna existente.
  if(opMap.PRODUTO_SERVICO===undefined){ops.getRange(1,ops.getLastColumn()+1).setValue('PRODUTO_SERVICO');opMap=ftMvpMap_(ops);}
- ['ID','CRIADO_EM','STATUS','DATA_OPERACAO','CLIENTE','NOME_OPERACAO','ORIGEM','DESTINO','CATEGORIA','VOLUME_TOTAL_TONELADAS','TOTAL_VIAGENS_PREVISTAS','SALDO_TONELADAS','OBSERVACOES','CRIADO_POR','VIAGENS_REALIZADAS','TIPO_OPERACAO','PRODUTO_SERVICO','MOTORISTAS_NECESSARIOS'].forEach(function(k){ftMvpCol_(opMap,k);});
+ ['ID','CRIADO_EM','STATUS','DATA_OPERACAO','CLIENTE','NOME_OPERACAO','ORIGEM','DESTINO','CATEGORIA','VOLUME_TOTAL_TONELADAS','TOTAL_VIAGENS_PREVISTAS','SALDO_TONELADAS','OBSERVACOES','CRIADO_POR','VIAGENS_REALIZADAS','TIPO_OPERACAO','PRODUTO_SERVICO'].forEach(function(k){ftMvpCol_(opMap,k);});
  FT_MVP_DESTINOS_HEADERS.forEach(function(k){ftMvpCol_(destMap,k);});
  var id=Utilities.getUuid(),now=new Date(),destSummary=clean.length===1?clean[0].cliente+' — '+clean[0].local:clean.length+' destinos';
  var firstDestination=clean.length===1?clean[0].local:destSummary;
- var opData={ID:id,CRIADO_EM:now,STATUS:'ABERTA',DATA_OPERACAO:date,CLIENTE:client,NOME_OPERACAO:name,ORIGEM:origin,DESTINO:firstDestination,CATEGORIA:category,VOLUME_TOTAL_TONELADAS:volume,TOTAL_VIAGENS_PREVISTAS:trips,SALDO_TONELADAS:volume,OBSERVACOES:ftMvpText_(data.observacoes,1000),CRIADO_POR:session.login||'ADMIN',VIAGENS_REALIZADAS:0,TIPO_OPERACAO:type,MOTORISTAS_NECESSARIOS:drivers,PRODUTO_SERVICO:product,DISTANCIA_KM:distance||'',DATA_ENTREGA:deliveryDate,JANELA_INICIO:windowStart,JANELA_FIM:windowEnd,TEMPO_ESTIMADO_HORAS:duration||''};
+ var opData={ID:id,CRIADO_EM:now,STATUS:'ABERTA',DATA_OPERACAO:date,CLIENTE:client,NOME_OPERACAO:name,ORIGEM:origin,DESTINO:firstDestination,CATEGORIA:category,VOLUME_TOTAL_TONELADAS:volume,TOTAL_VIAGENS_PREVISTAS:trips,SALDO_TONELADAS:volume,OBSERVACOES:ftMvpText_(data.observacoes,1000),CRIADO_POR:session.login||'ADMIN',VIAGENS_REALIZADAS:0,TIPO_OPERACAO:type,PRODUTO_SERVICO:product,DISTANCIA_KM:distance||'',DATA_ENTREGA:deliveryDate,JANELA_INICIO:windowStart,JANELA_FIM:windowEnd,TEMPO_ESTIMADO_HORAS:duration||''};
  var lock=LockService.getScriptLock();lock.waitLock(20000);var opRow=-1,added=[];
  try{
   ftMvpWriteObject_(ops,opData);opRow=ops.getLastRow();
@@ -89,7 +87,7 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
   if(opRow>0)ops.deleteRow(opRow);
   throw new Error('Não foi possível concluir o cadastro; gravação revertida. '+err.message);
  }finally{lock.releaseLock();}
- _ftMvpAuditSafe_(session,'CRIAR_OPERACAO_MULTIDESTINO',id,volume+' t; motoristas necessários='+drivers+'; destinos='+clean.length+'; distribuido='+allocated+' t; saldo não destinado='+(volume-allocated)+' t');
+ _ftMvpAuditSafe_(session,'CRIAR_OPERACAO_MULTIDESTINO',id,volume+' t; destinos='+clean.length+'; distribuido='+allocated+' t; saldo não destinado='+(volume-allocated)+' t');
  return {ok:true,id:id,destinos:added.length,volumeTotal:volume,volumeDistribuido:allocated,saldoNaoDestinado:volume-allocated,message:'Operação criada com '+added.length+' destino(s). Saldo total inicial: '+volume+' t.'};
 }
 function _ftMvpAuditSafe_(s,a,id,d){try{ftMvpAudit_(s,a,id,d);}catch(e){console.error('Falha na auditoria MVP: '+e.message);}}
@@ -97,7 +95,7 @@ function _ftMvpAuditSafe_(s,a,id,d){try{ftMvpAudit_(s,a,id,d);}catch(e){console.
 function listarDestinosOperacaoFullTime(token,operacaoId){
  var s=obterSessao_(token);exigirAdmin_(s);operacaoId=ftMvpText_(operacaoId,100);if(!operacaoId)throw new Error('Informe a operação.');
  var ssId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');if(!ssId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');var sh=SpreadsheetApp.openById(ssId).getSheetByName('DESTINOS_OPERACAO');if(!sh)return [];var map=ftMvpMap_(sh),rows=ftMvpReadRows_(sh),get=function(r,k){var i=map[ftMvpNorm_(k)];return i===undefined?'':r.values[i];};
- return rows.filter(function(r){return String(get(r,'OPERACAO_ID'))===operacaoId;}).map(function(r){return {id:String(get(r,'ID')),ordem:Number(get(r,'ORDEM_ENTREGA')||0),cliente:String(get(r,'CLIENTE_DESTINO')||''),local:String(get(r,'LOCAL_ENTREGA')||''),cidadeUf:String(get(r,'CIDADE_UF')||''),previsto:ftMvpNum_(get(r,'VOLUME_PREVISTO_TONELADAS')),entregue:ftMvpNum_(get(r,'VOLUME_ENTREGUE_TONELADAS')),saldo:ftMvpNum_(get(r,'SALDO_TONELADAS')),status:String(get(r,'STATUS')||''),dataPrevista:String(get(r,'DATA_PREVISTA')||''),observacoes:String(get(r,'OBSERVACOES')||'')};}).sort(function(a,b){return a.ordem-b.ordem;});
+ return rows.filter(function(r){return String(get(r,'OPERACAO_ID'))===operacaoId;}).map(function(r){return {id:String(get(r,'ID')),ordem:Number(get(r,'ORDEM_ENTREGA')||0),cliente:String(get(r,'CLIENTE_DESTINO')||''),local:String(get(r,'LOCAL_ENTREGA')||''),cidadeUf:String(get(r,'CIDADE_UF')||''),previsto:ftMvpNum_(get(r,'VOLUME_PREVISTO_TONELADAS')),entregue:ftMvpNum_(get(r,'VOLUME_ENTREGUE_TONELADAS')),saldo:ftMvpNum_(get(r,'SALDO_TONELADAS')),status:String(get(r,'STATUS')||''),dataPrevista:String(get(r,'DATA_PREVISTA')||''),observacoes:String(get(r,'OBSERVACOES')||''),motoristasNecessarios:Number(get(r,'MOTORISTAS_NECESSARIOS')||0)};}).sort(function(a,b){return a.ordem-b.ordem;});
 }
 
 /** Entrega associada obrigatoriamente a um destino; mantém saldo geral e saldo individual coerentes. */
