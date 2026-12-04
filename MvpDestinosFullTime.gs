@@ -16,7 +16,17 @@ function ftMvpMap_(sh){
  if(productCol!==undefined){m.PRODUTO_SERVICO=productCol;m.PRODUTO_CARGA=productCol;m.PRODUTO=productCol;}
  return m;
 }
-function ftMvpCol_(map,name){var n=ftMvpNorm_(name);if(map[n]===undefined)throw new Error('Coluna obrigatória ausente: '+name);return map[n];}
+function ftMvpCol_(map,name){
+ var n=ftMvpNorm_(name),aliases={
+  PRODUTO_CARGA:['PRODUTO_SERVICO','PRODUTO'],
+  PRODUTO_SERVICO:['PRODUTO_CARGA','PRODUTO'],
+  PRODUTO:['PRODUTO_SERVICO','PRODUTO_CARGA']
+ };
+ if(map[n]!==undefined)return map[n];
+ var alternatives=aliases[n]||[];
+ for(var i=0;i<alternatives.length;i++){var alias=ftMvpNorm_(alternatives[i]);if(map[alias]!==undefined)return map[alias];}
+ throw new Error('Coluna obrigatória ausente: '+name);
+}
 function ftMvpNum_(v){var s=String(v==null?'':v).trim().replace(/[^0-9,.-]/g,'');if(!s)return 0;if(s.indexOf(',')>=0&&s.indexOf('.')>=0)s=s.replace(/\./g,'').replace(',','.');else if(s.indexOf(',')>=0)s=s.replace(',','.');return Number(s);}
 function ftMvpText_(v,max){return String(v==null?'':v).replace(/\u0000/g,'').trim().slice(0,max||500);}
 function ftMvpDate_(v){var s=ftMvpText_(v,10);if(!s)return '';if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||isNaN(new Date(s+'T12:00:00').getTime()))throw new Error('Data inválida: '+s);return s;}
@@ -61,6 +71,9 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var allocated=clean.reduce(function(sum,d){return sum+d.volume;},0);ftMvpValidateAllocation_(volume,allocated);
  var ops=ftMvpSheet_('OPERACOES'),dest=ftMvpSheet_('DESTINOS_OPERACAO'),opMap=ftMvpMap_(ops),destMap=ftMvpMap_(dest);
  if(opMap.MOTORISTAS_NECESSARIOS===undefined){ops.getRange(1,ops.getLastColumn()+1).setValue('MOTORISTAS_NECESSARIOS');opMap=ftMvpMap_(ops);}
+ // Se o campo Produto/Carga ainda não existir na base, adiciona o nome canônico ao final,
+ // sem alterar a posição nem o conteúdo de qualquer coluna existente.
+ if(opMap.PRODUTO_SERVICO===undefined){ops.getRange(1,ops.getLastColumn()+1).setValue('PRODUTO_SERVICO');opMap=ftMvpMap_(ops);}
  ['ID','CRIADO_EM','STATUS','DATA_OPERACAO','CLIENTE','NOME_OPERACAO','ORIGEM','DESTINO','CATEGORIA','VOLUME_TOTAL_TONELADAS','TOTAL_VIAGENS_PREVISTAS','SALDO_TONELADAS','OBSERVACOES','CRIADO_POR','VIAGENS_REALIZADAS','TIPO_OPERACAO','PRODUTO_SERVICO','MOTORISTAS_NECESSARIOS'].forEach(function(k){ftMvpCol_(opMap,k);});
  FT_MVP_DESTINOS_HEADERS.forEach(function(k){ftMvpCol_(destMap,k);});
  var id=Utilities.getUuid(),now=new Date(),destSummary=clean.length===1?clean[0].cliente+' — '+clean[0].local:clean.length+' destinos';
