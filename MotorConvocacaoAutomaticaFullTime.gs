@@ -41,6 +41,13 @@ function FT_AUTO_prepararCabecalhosAgenda_(sh){
  if(missing.length)sh.getRange(1,sh.getLastColumn()+1,1,missing.length).setValues([missing]);
  return FT_AUTO_MAP_(sh);
 }
+function FT_AUTO_prepararCabecalhosDestino_(sh){
+ const required=['DATA_OPERACAO_OFERTA','HORARIO_OPERACAO_OFERTA','JANELA_FIM_OFERTA','DESTINO_OPERACAO_ID','DESTINO_OPERACAO_NOME'];
+ const have=new Set(sh.getRange(1,1,1,sh.getLastColumn()).getDisplayValues()[0].map(v=>String(v||'').trim().toUpperCase()));
+ const missing=required.filter(h=>!have.has(h));
+ if(missing.length)sh.getRange(1,sh.getLastColumn()+1,1,missing.length).setValues([missing]);
+ return FT_AUTO_MAP_(sh);
+}
 
 /** FULL TIME — FILA AUTOMÁTICA DE CONVOCAÇÃO. Prazo de resposta: 6 horas. */
 const FT_AUTO_PROP_='FT_AUTO_QUEUES_V1';
@@ -50,23 +57,57 @@ function FT_AUTO_READ_(){return JSON.parse(PropertiesService.getScriptProperties
 function FT_AUTO_WRITE_(q){PropertiesService.getScriptProperties().setProperty(FT_AUTO_PROP_,JSON.stringify(q));}
 function FT_AUTO_TRIGGER_(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='FT_processarFilasConvocacaoAutomatica'))ScriptApp.newTrigger('FT_processarFilasConvocacaoAutomatica').timeBased().everyMinutes(1).create();}
 function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
- const u=obterSessao_(token);exigirAdmin_(u);data=data||{};const opId=texto_(data.operacaoId,100),vagas=Math.floor(Number(data.vagas||0));
- if(!opId||vagas<1||vagas>40)throw new Error('Informe operação e vagas entre 1 e 40.');
+ const u=obterSessao_(token);exigirAdmin_(u);data=data||{};
+ const opId=texto_(data.operacaoId,100),requested=Array.isArray(data.destinos)?data.destinos:[];
+ if(!opId||!requested.length)throw new Error('Selecione a operação e informe a quantidade de motoristas para cada destino.');
  const lock=LockService.getScriptLock();lock.waitLock(20000);let q;
  try{
-  const all=FT_AUTO_READ_();if(all[opId]?.status==='EM_ANDAMENTO'){FT_AUTO_RECONCILIAR_FILA_(opId,all[opId]);if(all[opId]?.status==='EM_ANDAMENTO')throw new Error('Já existe fila automática ativa para esta operação, com oferta aguardando resposta.');FT_AUTO_WRITE_(all);}
-  const analise=ordenarCandidatosOperacaoFullTime(token,opId);const candidatos=analise.filter(c=>c.eligible===true);if(!candidatos.length)throw new Error('Nenhum conjunto elegível. Confira a regularização dos motoristas e documentos antes de convocar.');
+  const all=FT_AUTO_READ_();
+  if(all[opId]?.status==='EM_ANDAMENTO'){FT_AUTO_RECONCILIAR_FILA_(opId,all[opId]);if(all[opId]?.status==='EM_ANDAMENTO')throw new Error('Já existe uma convocação ativa para esta operação.');FT_AUTO_WRITE_(all);}
   const os=getSheet_('OPERACOES'),om=FT_AUTO_MAP_(os),or=os.getDataRange().getValues(),op=or.slice(1).find(r=>String(r[om.ID])===opId);
-  if(!op||!['ABERTA','EM_ANDAMENTO'].includes(String(op[om.STATUS]).toUpperCase()))throw new Error('Operação não está aberta.');
-  q={id:'AUTO-'+Utilities.getUuid(),operacaoId:opId,vagas,lista:candidatos.map(c=>({conjuntoId:String(c.id),motoristaId:String(c.driverId),nome:String(c.driverName||''),posicao:c.posicao})),cursor:0,aceitas:0,pendentes:[],status:'EM_ANDAMENTO'};
+  if(!op||String(op[om.STATUS]||'').toUpperCase()!=='ABERTA')throw new Error('A escala inicial só pode ser definida para uma operação com status ABERTA.');
+  const ds=getSheet_('DESTINOS_OPERACAO'),dm=FT_AUTO_MAP_(ds);
+  if(dm.MOTORISTAS_NECESSARIOS===undefined){ds.getRange(1,ds.getLastColumn()+1).setValue('MOTORISTAS_NECESSARIOS');}
+  const dmap=FT_AUTO_MAP_(ds),drows=ds.getDataRange().getValues();
+  const operationDestinations=drows.slice(1).filter(r=>String(r[dmap.OPERACAO_ID]||'')===opId);
+  if(!operationDestinations.length)throw new Error('Esta operação não possui destinos cadastrados.');
+  const requestedMap={};
+  requested.forEach(x=>{
+   const id=texto_(x.destinoId,100),v=Number(x.vagas);
+   if(!id||!Number.isInteger(v)||v<0||v>40)throw new Error('Cada destino deve ter uma quantidade inteira entre 0 e 40 motoristas.');
+   if(requestedMap[id]!==undefined)throw new Error('Um destino foi informado mais de uma vez.');
+   requestedMap[id]=v;
+  });
+  const groups=operationDestinations.map(r=>{
+   const id=String(r[dmap.ID]||''),v=requestedMap[id];
+   if(v===undefined)throw new Error('Informe a quantidade de motoristas para todos os destinos da operação.');
+   return {id:id,nome:[String(r[dmap.CLIENTE_DESTINO]||''),String(r[dmap.LOCAL_ENTREGA]||'')].filter(Boolean).join(' — '),volume:Number(r[dmap.VOLUME_PREVISTO_TONELADAS]||0),vagas:v,lista:[],cursor:0,aceitas:0,pendentes:[]};
+  });
+  if(Object.keys(requestedMap).some(id=>!groups.some(g=>g.id===id)))throw new Error('Foi informado um destino que não pertence à operação.');
+  const totalVagas=groups.reduce((n,g)=>n+g.vagas,0);
+  if(totalVagas<1||totalVagas>40)throw new Error('A soma das vagas por destino deve ficar entre 1 e 40 motoristas.');
+  const activeGroups=groups.filter(g=>g.vagas>0).sort((a,b)=>(b.volume/b.vagas)-(a.volume/a.vagas)||a.id.localeCompare(b.id));
+  const candidates=ordenarCandidatosOperacaoFullTime(token,opId).filter(x=>x.eligible===true);
+  if(candidates.length<totalVagas)throw new Error('Há '+candidates.length+' conjunto(s) elegível(is), mas foram solicitados '+totalVagas+' motorista(s). Ajuste as quantidades ou regularize a frota.');
+  const extra=candidates.length-totalVagas,shares=activeGroups.map(g=>({g,n:Math.floor(extra*g.vagas/totalVagas)}));
+  let distributed=shares.reduce((n,x)=>n+x.n,0),left=extra-distributed;
+  shares.sort((a,b)=>(b.g.volume/b.g.vagas)-(a.g.volume/a.g.vagas));
+  for(let i=0;i<left;i++)shares[i%shares.length].n++;
+  let cursor=0;
+  shares.forEach(x=>{const count=x.g.vagas+x.n;x.g.lista=candidates.slice(cursor,cursor+count).map(c=>({conjuntoId:String(c.id),motoristaId:String(c.driverId),nome:String(c.driverName||''),posicao:c.posicao,capacidade:Number(c.capacity||0)}));cursor+=count;});
+  // Salva as vagas no próprio destino. Nenhum número global é gravado em OPERACOES.
+  groups.forEach(g=>{const index=drows.findIndex((r,i)=>i>0&&String(r[dmap.ID]||'')===g.id&&String(r[dmap.OPERACAO_ID]||'')===opId);if(index>=1)ds.getRange(index+1,dmap.MOTORISTAS_NECESSARIOS+1).setValue(g.vagas);});
+  const allCandidates=groups.flatMap(g=>g.lista.map(c=>Object.assign({},c,{destinoOperacaoId:g.id,destinoOperacaoNome:g.nome})));
+  q={id:'AUTO-'+Utilities.getUuid(),operacaoId:opId,vagas:totalVagas,lista:allCandidates,destinos:groups,cursor:0,aceitas:0,pendentes:[],status:'EM_ANDAMENTO',criadaEm:new Date().toISOString()};
   all[opId]=q;FT_AUTO_WRITE_(all);FT_AUTO_TRIGGER_();
  }finally{lock.releaseLock();}
- const r=FT_processarFilasConvocacaoAutomatica();return {ok:true,id:q.id,vagas,totalElegiveis:q.lista.length,ofertasIniciais:r.ofertasCriadas||0,message:'Fila iniciada. Prazo de 6 horas por oferta; aceite ativa a escala e recusa/expiração chama o próximo elegível.'};
+ const r=FT_processarFilasConvocacaoAutomatica();
+ return {ok:true,id:q.id,vagas:q.vagas,destinos:q.destinos.map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas})),totalElegiveis:q.lista.length,ofertasIniciais:r.ofertasCriadas||0,message:'Escala distribuída por destino e convocações iniciadas. O sistema respeitará as vagas de cada destino e chamará os próximos elegíveis em caso de recusa ou expiração.'};
 }
 
 /** Reconcilia fila persistida com o estado efetivo das ofertas na planilha. */
 function FT_AUTO_RECONCILIAR_FILA_(opId,q){
- const sh=getSheet_('PARTICIPACAO_OPERACOES'),m=FT_AUTO_prepararCabecalhosAgenda_(sh),rows=sh.getDataRange().getValues(),agenda=FT_AUTO_agendaAtual_(opId);
+ const sh=getSheet_('PARTICIPACAO_OPERACOES'),m=FT_AUTO_prepararCabecalhosDestino_(sh),rows=sh.getDataRange().getValues(),agenda=FT_AUTO_agendaAtual_(opId);
  let accepted=0,pending=[];
  rows.slice(1).forEach((r,i)=>{
   if(String(r[m.OPERACAO_ID]||'')!==String(opId))return;
@@ -129,13 +170,66 @@ function FT_AUTO_enviarLembretesEmail_(sh,m,rows){
   props.setProperty(key,String(now));
  });
 }
+function FT_AUTO_PROCESSAR_GRUPOS_(opId,q,sh,m,rows,agenda){
+ let created=0;
+ (q.destinos||[]).forEach(g=>{
+  let accepted=0,pending=[];
+  rows.slice(1).forEach((r,i)=>{
+   if(String(r[m.OPERACAO_ID]||'')!==String(opId)||String(r[m.DESTINO_OPERACAO_ID]||'')!==String(g.id))return;
+   let st=String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
+   if(st==='OFERTADA'&&!FT_AUTO_agendaOfertaIgual_(r,m,agenda)){
+    sh.getRange(i+2,m.STATUS_PARTICIPACAO+1).setValue('CANCELADA_REPROGRAMACAO');r[m.STATUS_PARTICIPACAO]='CANCELADA_REPROGRAMACAO';
+    if(m.RESPONDIDA_EM!==undefined)sh.getRange(i+2,m.RESPONDIDA_EM+1).setValue(new Date());
+    FT_CONV_appendEvent_({tipo:'OFERTA_CANCELADA_REPROGRAMACAO',operacaoId:opId,motoristaId:r[m.MOTORISTA_ID],conjuntoId:r[m.CONJUNTO_ID],anterior:'OFERTADA',nova:'CANCELADA_REPROGRAMACAO',motivo:'Agenda alterada; oferta anterior cancelada.',autor:'MOTOR_AUTOMATICO',ofertaId:r[m.ID]});return;
+   }
+   if(st==='OFERTADA'){
+    const raw=r[m.EXPIRA_EM],expiry=raw instanceof Date?raw.getTime():new Date(raw).getTime();
+    if(!isFinite(expiry)||expiry<=Date.now()){
+     sh.getRange(i+2,m.STATUS_PARTICIPACAO+1).setValue('NAO_RESPONDEU');r[m.STATUS_PARTICIPACAO]='NAO_RESPONDEU';
+     if(m.RESPONDIDA_EM!==undefined&&!r[m.RESPONDIDA_EM])sh.getRange(i+2,m.RESPONDIDA_EM+1).setValue(new Date());
+     FT_colocarMotoristaNoFinalDaFila_(r[m.MOTORISTA_ID],'não respondeu em 6 horas');
+     FT_CONV_appendEvent_({tipo:'OFERTA_EXPIRADA',operacaoId:opId,motoristaId:r[m.MOTORISTA_ID],conjuntoId:r[m.CONJUNTO_ID],anterior:'OFERTADA',nova:'NAO_RESPONDEU',motivo:'Prazo de 6 horas expirado; motorista movido ao fim da fila.',autor:'MOTOR_AUTOMATICO',ofertaId:r[m.ID]});return;
+    }
+    pending.push(String(r[m.ID]||''));return;
+   }
+   if(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(st))accepted++;
+  });
+  g.aceitas=accepted;g.pendentes=pending;
+  while(g.aceitas+g.pendentes.length<Number(g.vagas||0)&&g.cursor<(g.lista||[]).length){
+   const candidate=g.lista[g.cursor++];
+   const already=rows.slice(1).some(r=>String(r[m.OPERACAO_ID]||'')===String(opId)&&String(r[m.MOTORISTA_ID]||'')===String(candidate.motoristaId)&&['NAO_RESPONDEU','EXPIRADA','RECUSADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase())&&String(r[m.DESTINO_OPERACAO_ID]||'')===String(g.id));
+   if(already)continue;
+   const busy=rows.slice(1).some(r=>{
+    const st=String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
+    if(!['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(st))return false;
+    if(st==='OFERTADA'){const raw=r[m.EXPIRA_EM],expiry=raw instanceof Date?raw.getTime():new Date(raw).getTime();if(!isFinite(expiry)||expiry<=Date.now())return false;}
+    return String(r[m.CONJUNTO_ID]||'')===String(candidate.conjuntoId)||String(r[m.MOTORISTA_ID]||'')===String(candidate.motoristaId);
+   });
+   if(busy)continue;
+   const now=new Date(),id='OFT-'+Utilities.getUuid(),row=new Array(sh.getLastColumn()).fill('');
+   const fields={ID:id,CRIADO_EM:now,OPERACAO_ID:opId,CONJUNTO_ID:candidate.conjuntoId,MOTORISTA_ID:candidate.motoristaId,STATUS_PARTICIPACAO:'OFERTADA',INICIO_EM:'',SAIDA_EM:'',RETORNO_EM:'',TONELADAS_MOVIMENTADAS:0,VIAGENS_CONCLUIDAS:0,MOTIVO:'Convocação automática para '+g.nome+' — posição '+candidate.posicao+'. Responda em até 6 horas.',REGISTRADO_POR:'MOTOR_AUTOMATICO',OFERTADA_EM:now,RESPONDIDA_EM:'',EXPIRA_EM:new Date(now.getTime()+FT_AUTO_TTL_),ORIGEM_OFERTA:'FILA_AUTOMATICA',OBSERVACOES_OFERTA:'Destino definido pela escala por peso. A oferta depende de aceite do motorista.',DATA_OPERACAO_OFERTA:agenda.data,HORARIO_OPERACAO_OFERTA:agenda.horario,JANELA_FIM_OFERTA:agenda.fim,DESTINO_OPERACAO_ID:g.id,DESTINO_OPERACAO_NOME:g.nome};
+   Object.keys(fields).forEach(k=>{if(m[k]!==undefined)row[m[k]]=fields[k];});
+   sh.appendRow(row);rows.push(row);g.pendentes.push(id);created++;
+   FT_CONV_appendEvent_({tipo:'OFERTA_ENVIADA',operacaoId:opId,motoristaId:candidate.motoristaId,conjuntoId:candidate.conjuntoId,anterior:'',nova:'OFERTADA',motivo:'Fila automática por destino '+g.nome+'; posição '+candidate.posicao+'.',autor:'MOTOR_AUTOMATICO',ofertaId:id});
+  }
+ });
+ q.aceitas=(q.destinos||[]).reduce((n,g)=>n+Number(g.aceitas||0),0);
+ q.pendentes=(q.destinos||[]).reduce((a,g)=>a.concat(g.pendentes||[]),[]);
+ q.cursor=(q.destinos||[]).reduce((n,g)=>n+Number(g.cursor||0),0);
+ const allAccepted=(q.destinos||[]).every(g=>Number(g.aceitas||0)>=Number(g.vagas||0));
+ const allExhausted=(q.destinos||[]).every(g=>!g.pendentes.length&&Number(g.cursor||0)>=(g.lista||[]).length);
+ if(allAccepted||allExhausted){q.status='CONCLUIDA';q.concluidaEm=q.concluidaEm||new Date().toISOString();q.motivoConclusao=allAccepted?'VAGAS_PREENCHIDAS':'FILA_ESGOTADA';}
+ return created;
+}
+
 function FT_processarFilasConvocacaoAutomatica(){
  const lock=LockService.getScriptLock();if(!lock.tryLock(10000))return {ok:false,bloqueado:true};
  try{
-  const queues=FT_AUTO_READ_(),sh=getSheet_('PARTICIPACAO_OPERACOES'),m=FT_AUTO_prepararCabecalhosAgenda_(sh),rows=sh.getDataRange().getValues();let created=0;
+  const queues=FT_AUTO_READ_(),sh=getSheet_('PARTICIPACAO_OPERACOES'),m=FT_AUTO_prepararCabecalhosDestino_(sh),rows=sh.getDataRange().getValues();let created=0;
   FT_AUTO_enviarLembretesEmail_(sh,m,rows);
   Object.keys(queues).forEach(opId=>{
    const q=queues[opId];if(!q||q.status!=='EM_ANDAMENTO')return;const agenda=FT_AUTO_agendaAtual_(opId);let pending=[];
+   if(Array.isArray(q.destinos)&&q.destinos.length){created+=FT_AUTO_PROCESSAR_GRUPOS_(opId,q,sh,m,rows,agenda);return;}
    q.pendentes.forEach(id=>{
     const n=rows.findIndex((r,i)=>i>0&&String(r[m.ID])===id);if(n<1)return;const r=rows[n];let st=String(r[m.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
     if(st==='OFERTADA'&&!FT_AUTO_agendaOfertaIgual_(r,m,agenda)){
@@ -218,4 +312,4 @@ function FT_AUTO_CANCELAR_OPERACAO_(opId,motivo){
   return {ok:true,ofertasCanceladas:cancelled};
  }finally{lock.releaseLock();}
 }
-function FT_statusConvocacaoAutomaticaFullTime(token,opId){const u=obterSessao_(token);exigirAdmin_(u);const q=FT_AUTO_READ_()[String(opId)];if(!q)return {ativa:false,status:'NAO_INICIADA'};return {ativa:q.status==='EM_ANDAMENTO',status:q.status,vagas:q.vagas,aceitas:q.aceitas,pendentes:q.pendentes.length,filaRestante:q.lista.length-q.cursor};}
+function FT_statusConvocacaoAutomaticaFullTime(token,opId){const u=obterSessao_(token);exigirAdmin_(u);const q=FT_AUTO_READ_()[String(opId)];if(!q)return {ativa:false,status:'NAO_INICIADA'};return {ativa:q.status==='EM_ANDAMENTO',status:q.status,vagas:q.vagas,aceitas:q.aceitas,pendentes:(q.pendentes||[]).length,filaRestante:(q.lista||[]).length-Number(q.cursor||0),destinos:(q.destinos||[]).map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas,aceitas:g.aceitas||0,pendentes:(g.pendentes||[]).length,filaRestante:(g.lista||[]).length-Number(g.cursor||0)}))};}
