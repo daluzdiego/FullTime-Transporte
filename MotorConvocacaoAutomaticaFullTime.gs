@@ -56,6 +56,37 @@ function FT_AUTO_MAP_(s){const h=s.getRange(1,1,1,s.getLastColumn()).getDisplayV
 function FT_AUTO_READ_(){return JSON.parse(PropertiesService.getScriptProperties().getProperty(FT_AUTO_PROP_)||'{}');}
 function FT_AUTO_WRITE_(q){PropertiesService.getScriptProperties().setProperty(FT_AUTO_PROP_,JSON.stringify(q));}
 function FT_AUTO_TRIGGER_(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='FT_processarFilasConvocacaoAutomatica'))ScriptApp.newTrigger('FT_processarFilasConvocacaoAutomatica').timeBased().everyMinutes(1).create();}
+/** Distribui candidatos únicos por destino, priorizando maior volume por vaga e preservando a ordem de fila dentro de cada grupo. */
+function FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates){
+ const remainingTotal=(groups||[]).reduce((n,g)=>n+Math.max(0,Number(g.remaining)||0),0);
+ if(remainingTotal<1)throw new Error('Não há vagas restantes para distribuir.');
+ if((candidates||[]).length<remainingTotal)throw new Error('Candidatos elegíveis insuficientes para as vagas restantes.');
+ const active=(groups||[]).filter(g=>Number(g.remaining||0)>0).sort((a,b)=>(Number(b.volume||0)/Number(b.remaining||1))-(Number(a.volume||0)/Number(a.remaining||1))||String(a.id).localeCompare(String(b.id)));
+ const extra=candidates.length-remainingTotal,shares=active.map(g=>({g,n:Math.floor(extra*Number(g.remaining||0)/remainingTotal)}));
+ let distributed=shares.reduce((n,x)=>n+x.n,0),left=extra-distributed;
+ shares.sort((a,b)=>(Number(b.g.volume||0)/Number(b.g.remaining||1))-(Number(a.g.volume||0)/Number(a.g.remaining||1)));
+ for(let i=0;i<left;i++)shares[i%shares.length].n++;
+ let cursor=0;
+ shares.forEach(x=>{
+  const count=Number(x.g.remaining||0)+x.n;
+  x.g.lista=(candidates||[]).slice(cursor,cursor+count).map(c=>({conjuntoId:String(c.id),motoristaId:String(c.driverId),nome:String(c.driverName||''),posicao:c.posicao,capacidade:Number(c.capacity||0)}));
+  x.g.volumePorMotorista=Number(x.g.volume||0)/Math.max(1,Number(x.g.vagas||0));
+  cursor+=count;
+ });
+ const ids=(groups||[]).flatMap(g=>(g.lista||[]).map(c=>c.conjuntoId));
+ if(new Set(ids).size!==ids.length)throw new Error('Falha interna: um conjunto foi distribuído para mais de um destino.');
+ return {remainingTotal:remainingTotal,candidatosDistribuidos:cursor,grupos:groups};
+}
+function FT_TESTAR_DISTRIBUICAO_ESCALA_POR_DESTINO_(){
+ const groups=[500,400,300,200,100].map((volume,i)=>({id:'D'+(i+1),volume:volume,vagas:2,remaining:2,lista:[]}));
+ const candidates=Array.from({length:40},(_,i)=>({id:'S'+(i+1),driverId:'M'+(i+1),driverName:'Motorista '+(i+1),capacity:40-i,posicao:i+1}));
+ const result=FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates),ids=groups.flatMap(g=>g.lista.map(c=>c.conjuntoId));
+ const valid=groups.every(g=>g.lista.length>=g.vagas)&&ids.length===40&&new Set(ids).size===40&&groups[0].volume/2>=groups[1].volume/2;
+ const output={ok:valid,destinos:groups.length,vagas:groups.reduce((n,g)=>n+g.vagas,0),candidatosDistribuidos:result.candidatosDistribuidos,semDuplicidade:new Set(ids).size===ids.length,priorizaMaiorVolumePorVaga:groups[0].volume/2>=groups[1].volume/2,modo:'SOMENTE_CALCULO_SEM_PLANILHA_SEM_CONVOCACAO'};
+ if(!valid)throw new Error('Falha no teste de distribuição por destino: '+JSON.stringify(output));
+ Logger.log('FT_TESTE_DISTRIBUICAO_ESCALA_DESTINO '+JSON.stringify(output));return output;
+}
+
 function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
  const u=obterSessao_(token);exigirAdmin_(u);data=data||{};
  const opId=texto_(data.operacaoId,100),requested=Array.isArray(data.destinos)?data.destinos:[];
@@ -90,15 +121,9 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
   groups.forEach(g=>{g.aceitas=participations.slice(1).filter(r=>String(r[pm.OPERACAO_ID]||'')===opId&&String(r[pm.DESTINO_OPERACAO_ID]||'')===g.id&&['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;g.remaining=Math.max(0,g.vagas-g.aceitas);});
   const remainingTotal=groups.reduce((n,g)=>n+g.remaining,0);
   if(remainingTotal<1)throw new Error('Todos os motoristas planejados para estes destinos já aceitaram. Nenhuma convocação adicional foi criada.');
-  const activeGroups=groups.filter(g=>g.remaining>0).sort((a,b)=>(b.volume/b.remaining)-(a.volume/a.remaining)||a.id.localeCompare(b.id));
   const candidates=ordenarCandidatosOperacaoFullTime(token,opId).filter(x=>x.eligible===true);
   if(candidates.length<remainingTotal)throw new Error('Há '+candidates.length+' conjunto(s) elegível(is) disponível(is), mas faltam '+remainingTotal+' motorista(s) para completar as vagas ainda abertas. Ajuste as quantidades ou regularize a frota.');
-  const extra=candidates.length-remainingTotal,shares=activeGroups.map(g=>({g,n:Math.floor(extra*g.remaining/remainingTotal)}));
-  let distributed=shares.reduce((n,x)=>n+x.n,0),left=extra-distributed;
-  shares.sort((a,b)=>(b.g.volume/b.g.remaining)-(a.g.volume/a.g.remaining));
-  for(let i=0;i<left;i++)shares[i%shares.length].n++;
-  let cursor=0;
-  shares.forEach(x=>{const count=x.g.remaining+x.n;x.g.lista=candidates.slice(cursor,cursor+count).map(c=>({conjuntoId:String(c.id),motoristaId:String(c.driverId),nome:String(c.driverName||''),posicao:c.posicao,capacidade:Number(c.capacity||0)}));cursor+=count;});
+  FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates);
   // Salva as vagas no próprio destino. Nenhum número global é gravado em OPERACOES.
   groups.forEach(g=>{const index=drows.findIndex((r,i)=>i>0&&String(r[dmap.ID]||'')===g.id&&String(r[dmap.OPERACAO_ID]||'')===opId);if(index>=1)ds.getRange(index+1,dmap.MOTORISTAS_NECESSARIOS+1).setValue(g.vagas);});
   const allCandidates=groups.flatMap(g=>g.lista.map(c=>Object.assign({},c,{destinoOperacaoId:g.id,destinoOperacaoNome:g.nome})));
