@@ -7,7 +7,15 @@ var FT_MVP_DESTINOS_HEADERS = ['ID','CRIADO_EM','OPERACAO_ID','ORDEM_ENTREGA','C
 var FT_MVP_MOV_HEADERS = ['ID','DATA_HORA','OPERACAO_ID','PARTICIPACAO_ID','CONJUNTO_ID','TONELADAS','VIAGEM_CONCLUIDA','OBSERVACOES','REGISTRADO_POR','QUANTIDADE_VIAGENS','ID_DESTINO'];
 
 function ftMvpNorm_(v){return String(v==null?'':v).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9_]/g,'');}
-function ftMvpMap_(sh){var h=sh.getLastColumn()?sh.getRange(1,1,1,sh.getLastColumn()).getDisplayValues()[0]:[],m={};h.forEach(function(v,i){var k=ftMvpNorm_(v);if(k&&m[k]===undefined)m[k]=i;});return m;}
+function ftMvpMap_(sh){
+ var h=sh.getLastColumn()?sh.getRange(1,1,1,sh.getLastColumn()).getDisplayValues()[0]:[],m={};
+ h.forEach(function(v,i){var k=ftMvpNorm_(v);if(k&&m[k]===undefined)m[k]=i;});
+ // Compatibilidade entre nomes antigos/novos do campo Produto/Carga.
+ // Todos os aliases apontam para a coluna física existente; nenhuma coluna é criada ou movida.
+ var productCol=m.PRODUTO_SERVICO!==undefined?m.PRODUTO_SERVICO:(m.PRODUTO_CARGA!==undefined?m.PRODUTO_CARGA:m.PRODUTO);
+ if(productCol!==undefined){m.PRODUTO_SERVICO=productCol;m.PRODUTO_CARGA=productCol;m.PRODUTO=productCol;}
+ return m;
+}
 function ftMvpCol_(map,name){var n=ftMvpNorm_(name);if(map[n]===undefined)throw new Error('Coluna obrigatória ausente: '+name);return map[n];}
 function ftMvpNum_(v){var s=String(v==null?'':v).trim().replace(/[^0-9,.-]/g,'');if(!s)return 0;if(s.indexOf(',')>=0&&s.indexOf('.')>=0)s=s.replace(/\./g,'').replace(',','.');else if(s.indexOf(',')>=0)s=s.replace(',','.');return Number(s);}
 function ftMvpText_(v,max){return String(v==null?'':v).replace(/\u0000/g,'').trim().slice(0,max||500);}
@@ -53,7 +61,7 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var allocated=clean.reduce(function(sum,d){return sum+d.volume;},0);ftMvpValidateAllocation_(volume,allocated);
  var ops=ftMvpSheet_('OPERACOES'),dest=ftMvpSheet_('DESTINOS_OPERACAO'),opMap=ftMvpMap_(ops),destMap=ftMvpMap_(dest);
  if(opMap.MOTORISTAS_NECESSARIOS===undefined){ops.getRange(1,ops.getLastColumn()+1).setValue('MOTORISTAS_NECESSARIOS');opMap=ftMvpMap_(ops);}
- ['ID','CRIADO_EM','STATUS','DATA_OPERACAO','CLIENTE','NOME_OPERACAO','ORIGEM','DESTINO','CATEGORIA','VOLUME_TOTAL_TONELADAS','TOTAL_VIAGENS_PREVISTAS','SALDO_TONELADAS','OBSERVACOES','CRIADO_POR','VIAGENS_REALIZADAS','TIPO_OPERACAO','MOTORISTAS_NECESSARIOS'].forEach(function(k){ftMvpCol_(opMap,k);});
+ ['ID','CRIADO_EM','STATUS','DATA_OPERACAO','CLIENTE','NOME_OPERACAO','ORIGEM','DESTINO','CATEGORIA','VOLUME_TOTAL_TONELADAS','TOTAL_VIAGENS_PREVISTAS','SALDO_TONELADAS','OBSERVACOES','CRIADO_POR','VIAGENS_REALIZADAS','TIPO_OPERACAO','PRODUTO_SERVICO','MOTORISTAS_NECESSARIOS'].forEach(function(k){ftMvpCol_(opMap,k);});
  FT_MVP_DESTINOS_HEADERS.forEach(function(k){ftMvpCol_(destMap,k);});
  var id=Utilities.getUuid(),now=new Date(),destSummary=clean.length===1?clean[0].cliente+' — '+clean[0].local:clean.length+' destinos';
  var firstDestination=clean.length===1?clean[0].local:destSummary;
