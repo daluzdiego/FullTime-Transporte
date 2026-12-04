@@ -233,11 +233,12 @@ function analisarSolicitacaoIAFullTime(token, id) {
   if(!data.nomeOperacao){var opName=String(original).match(/operação\s+(OPERAÇÃO\s+[^\n.]+)/i);if(opName)data.nomeOperacao=ftSolText_(opName[1],160);}
   data.origemDetalhada=String(data.origemDetalhada||'').replace(/[.;]+$/,'');
   if(structured.destinos.length){
-    result.camposPendentes=result.camposPendentes.filter(function(item){return !/^Volume do destino \d+ não comprovado na mensagem original$/i.test(String(item||''));});
+    var allStructuredDestinationsComplete=structured.destinos.every(function(x){return !!x.cliente&&!!x.local&&!!x.volume&&!!x.produto;});
+    result.camposPendentes=result.camposPendentes.filter(function(item){var label=String(item||'');return !/^Volume do destino \d+ não comprovado na mensagem original$/i.test(label)&&!(allStructuredDestinationsComplete&&/^(Empresa|Local|Carga|Volume) do destino \d+$/i.test(label));});
     result.perguntas=result.perguntas.filter(function(item){return !/^Qual é o volume contratado para o destino /i.test(String(item||''));});
   }
-  var resolvedLabels={cliente:!!data.cliente,origemDetalhada:!!data.origemDetalhada,dataColeta:!!data.dataColeta,volume:!!data.volume};
-  result.camposPendentes=result.camposPendentes.filter(function(item){var key=String(item||'').trim();return !(resolvedLabels.cliente&&/^cliente$/i.test(key))&&!(resolvedLabels.origemDetalhada&&/origemDetalhada|origem identificável/i.test(key))&&!(resolvedLabels.dataColeta&&/dataColeta|data absoluta válida da coleta/i.test(key))&&!(resolvedLabels.volume&&/peso\/volume total/i.test(key));});
+  var resolvedLabels={cliente:!!data.cliente,nomeOperacao:!!data.nomeOperacao,origemDetalhada:!!data.origemDetalhada,dataColeta:!!data.dataColeta,volume:!!data.volume};
+  result.camposPendentes=result.camposPendentes.filter(function(item){var key=String(item||'').trim();return !(resolvedLabels.cliente&&/^cliente$/i.test(key))&&!(resolvedLabels.nomeOperacao&&/^nomeOperacao|nome da operação$/i.test(key))&&!(resolvedLabels.origemDetalhada&&/origemDetalhada|origem identificável/i.test(key))&&!(resolvedLabels.dataColeta&&/dataColeta|data absoluta válida da coleta/i.test(key))&&!(resolvedLabels.volume&&/peso\/volume total/i.test(key));});
 
   // Volume só é aceito quando existe evidência literal que o vincule ao destino.
   data.destinos.forEach(function(destination, index) {
