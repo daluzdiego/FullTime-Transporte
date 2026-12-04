@@ -209,12 +209,12 @@ function FT_cancelarConvocacaoPendenteFullTime(token, ofertaId, motivo) {
 /** Cria convocação manual para conjunto elegível quando não há fila automática ativa. */
 function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, motivo, destinoId) {
   const session=obterSessao_(token);exigirAdmin_(session);
-  operacaoId=texto_(operacaoId,100);conjuntoId=texto_(conjuntoId,100);motivo=texto_(motivo||'Convocação manual pelo administrador.',500);
-  if(!operacaoId||!conjuntoId)throw new Error('Selecione a operação e o conjunto.');
+  operacaoId=texto_(operacaoId,100);conjuntoId=texto_(conjuntoId,100);motivo=texto_(motivo||'Convocação manual pelo administrador.',500);destinoId=texto_(destinoId,100);
+  if(!operacaoId||!conjuntoId||!destinoId)throw new Error('Selecione a operação, o conjunto e o destino.');
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
     const queues=typeof FT_AUTO_READ_==='function'?FT_AUTO_READ_():{},queue=queues[operacaoId];
-    if(queue&&queue.status==='EM_ANDAMENTO')throw new Error('Há uma fila automática em andamento. Conclua ou aguarde essa fila antes de adicionar uma convocação manual.');
+
     const opSh=getSheet_('OPERACOES'),opRows=opSh.getDataRange().getValues(),oh=(opRows[0]||[]).map(v=>String(v||'').trim().toUpperCase()),oi={};
     oh.forEach((v,i)=>{if(v&&oi[v]===undefined)oi[v]=i;});
     const op=opRows.slice(1).find(r=>String(r[oi.ID]||'')===operacaoId);
@@ -240,6 +240,10 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
     const fields={ID:id,CRIADO_EM:now,OPERACAO_ID:operacaoId,CONJUNTO_ID:conjuntoId,MOTORISTA_ID:driverId,STATUS_PARTICIPACAO:'OFERTADA',INICIO_EM:'',SAIDA_EM:'',RETORNO_EM:'',TONELADAS_MOVIMENTADAS:0,VIAGENS_CONCLUIDAS:0,MOTIVO:motivo,REGISTRADO_POR:session.login||'ADMIN',OFERTADA_EM:now,RESPONDIDA_EM:'',EXPIRA_EM:new Date(now.getTime()+(typeof FT_AUTO_TTL_==='number'?FT_AUTO_TTL_:6*60*60*1000)),ORIGEM_OFERTA:'PAINEL_ADMIN_MANUAL',OBSERVACOES_OFERTA:motivo,DATA_OPERACAO_OFERTA:op[oi.DATA_OPERACAO],HORARIO_OPERACAO_OFERTA:op[oi.JANELA_INICIO],JANELA_FIM_OFERTA:op[oi.JANELA_FIM],DESTINO_OPERACAO_ID:destinoId,DESTINO_OPERACAO_NOME:[String(dest[dm.CLIENTE_DESTINO]||''),String(dest[dm.LOCAL_ENTREGA]||'')].filter(Boolean).join(' — ')};
     Object.keys(fields).forEach(k=>FT_CONV_set_(row,map,k,fields[k]));
     sh.appendRow(row);
+    if(queue&&queue.status==='EM_ANDAMENTO'&&Array.isArray(queue.destinos)){
+      const group=queue.destinos.find(g=>String(g.id)===destinoId);
+      if(group){group.pendentes=group.pendentes||[];group.pendentes.push(id);queue.pendentes=queue.pendentes||[];queue.pendentes.push(id);FT_AUTO_WRITE_(queues);}
+    }
     if(typeof FT_AUTO_AGENDAR_LEMBRETES_EMAIL_==='function')FT_AUTO_AGENDAR_LEMBRETES_EMAIL_();
     FT_CONV_appendEvent_({tipo:'OFERTA_MANUAL_CRIADA',operacaoId:operacaoId,motoristaId:driverId,conjuntoId:conjuntoId,anterior:'',nova:'OFERTADA',motivo:motivo,autor:session.login||'ADMIN',ofertaId:id});
     auditar_(session,'ADICIONAR_CONVOCADO_MANUAL','OPERACAO',operacaoId,'Oferta '+id+'; conjunto='+conjuntoId+'; motorista='+driverId+'; '+motivo);
