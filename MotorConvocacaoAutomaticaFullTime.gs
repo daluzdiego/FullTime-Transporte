@@ -86,15 +86,19 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
   if(Object.keys(requestedMap).some(id=>!groups.some(g=>g.id===id)))throw new Error('Foi informado um destino que não pertence à operação.');
   const totalVagas=groups.reduce((n,g)=>n+g.vagas,0);
   if(totalVagas<1||totalVagas>40)throw new Error('A soma das vagas por destino deve ficar entre 1 e 40 motoristas.');
-  const activeGroups=groups.filter(g=>g.vagas>0).sort((a,b)=>(b.volume/b.vagas)-(a.volume/a.vagas)||a.id.localeCompare(b.id));
+  const ps=getSheet_('PARTICIPACAO_OPERACOES'),pm=FT_AUTO_prepararCabecalhosDestino_(ps),participations=ps.getDataRange().getValues();
+  groups.forEach(g=>{g.aceitas=participations.slice(1).filter(r=>String(r[pm.OPERACAO_ID]||'')===opId&&String(r[pm.DESTINO_OPERACAO_ID]||'')===g.id&&['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;g.remaining=Math.max(0,g.vagas-g.aceitas);});
+  const remainingTotal=groups.reduce((n,g)=>n+g.remaining,0);
+  if(remainingTotal<1)throw new Error('Todos os motoristas planejados para estes destinos já aceitaram. Nenhuma convocação adicional foi criada.');
+  const activeGroups=groups.filter(g=>g.remaining>0).sort((a,b)=>(b.volume/b.remaining)-(a.volume/a.remaining)||a.id.localeCompare(b.id));
   const candidates=ordenarCandidatosOperacaoFullTime(token,opId).filter(x=>x.eligible===true);
-  if(candidates.length<totalVagas)throw new Error('Há '+candidates.length+' conjunto(s) elegível(is), mas foram solicitados '+totalVagas+' motorista(s). Ajuste as quantidades ou regularize a frota.');
-  const extra=candidates.length-totalVagas,shares=activeGroups.map(g=>({g,n:Math.floor(extra*g.vagas/totalVagas)}));
+  if(candidates.length<remainingTotal)throw new Error('Há '+candidates.length+' conjunto(s) elegível(is) disponível(is), mas faltam '+remainingTotal+' motorista(s) para completar as vagas ainda abertas. Ajuste as quantidades ou regularize a frota.');
+  const extra=candidates.length-remainingTotal,shares=activeGroups.map(g=>({g,n:Math.floor(extra*g.remaining/remainingTotal)}));
   let distributed=shares.reduce((n,x)=>n+x.n,0),left=extra-distributed;
-  shares.sort((a,b)=>(b.g.volume/b.g.vagas)-(a.g.volume/a.g.vagas));
+  shares.sort((a,b)=>(b.g.volume/b.g.remaining)-(a.g.volume/a.g.remaining));
   for(let i=0;i<left;i++)shares[i%shares.length].n++;
   let cursor=0;
-  shares.forEach(x=>{const count=x.g.vagas+x.n;x.g.lista=candidates.slice(cursor,cursor+count).map(c=>({conjuntoId:String(c.id),motoristaId:String(c.driverId),nome:String(c.driverName||''),posicao:c.posicao,capacidade:Number(c.capacity||0)}));cursor+=count;});
+  shares.forEach(x=>{const count=x.g.remaining+x.n;x.g.lista=candidates.slice(cursor,cursor+count).map(c=>({conjuntoId:String(c.id),motoristaId:String(c.driverId),nome:String(c.driverName||''),posicao:c.posicao,capacidade:Number(c.capacity||0)}));cursor+=count;});
   // Salva as vagas no próprio destino. Nenhum número global é gravado em OPERACOES.
   groups.forEach(g=>{const index=drows.findIndex((r,i)=>i>0&&String(r[dmap.ID]||'')===g.id&&String(r[dmap.OPERACAO_ID]||'')===opId);if(index>=1)ds.getRange(index+1,dmap.MOTORISTAS_NECESSARIOS+1).setValue(g.vagas);});
   const allCandidates=groups.flatMap(g=>g.lista.map(c=>Object.assign({},c,{destinoOperacaoId:g.id,destinoOperacaoNome:g.nome})));
