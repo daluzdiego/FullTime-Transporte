@@ -1283,12 +1283,12 @@
     const called=rows.filter(r=>calledByDriver[String(r.driverId||'')]),eligible=rows.filter(r=>r.eligible&&!calledByDriver[String(r.driverId||'')]);
     const state=ftCandidatosPaginacao[id]||{page:1,q:'',status:'',modo};state.modo=modo;ftCandidatosPaginacao[id]=state;
     const source=modo==='convocados'?called:rows;
-    const statusLabel=st=>({OFERTADA:'AGUARDANDO RESPOSTA',ACEITA:'ACEITOU',ATIVO:'ESCALA CONFIRMADA',RECUSADA:'RECUSOU',EXPIRADA:'PRAZO ENCERRADO',NAO_RESPONDEU:'SEM RESPOSTA · 2H',CANCELADA_REPROGRAMACAO:'CANCELADA POR REPROGRAMAÇÃO'}[st]||st);
+    const statusLabel=st=>({OFERTADA:'AGUARDANDO RESPOSTA',ACEITA:'ACEITOU',ATIVO:'ESCALA CONFIRMADA',RECUSADA:'RECUSOU',EXPIRADA:'PRAZO ENCERRADO',NAO_RESPONDEU:'SEM RESPOSTA · 6H',CANCELADA_REPROGRAMACAO:'CANCELADA POR REPROGRAMAÇÃO'}[st]||st);
     const getStatus=r=>{const p=calledByDriver[String(r.driverId||'')];return p?String(p.camposPorNome?.STATUS_PARTICIPACAO||p.campos?.[3]||'').trim().toUpperCase():(r.eligible?'APTO':'PENDENTE');};
     const line=r=>{
       const p=calledByDriver[String(r.driverId||'')],st=getStatus(r),invited=!!p,tone=st==='OFERTADA'?'background:#fff8e9;':'';
       const badge=invited?'<span class="badge '+(st==='ACEITA'||st==='ATIVO'?'badge-active':st==='RECUSADA'||st==='EXPIRADA'||st==='NAO_RESPONDEU'||st==='CANCELADA_REPROGRAMACAO'?'badge-danger':'badge-pending')+'">'+esc(statusLabel(st))+'</span>':r.eligible?'<span class="badge badge-active">APTO</span>':'<span class="badge badge-pending">'+esc(r.statusElegibilidade||'PENDENTE')+'</span>';
-      return '<tr style="'+tone+'"><td>'+esc(r.driverName||'Motorista não identificado')+'</td><td>'+esc(r.capacity)+' t</td><td>'+badge+'</td><td>'+esc(invited?(p.campos?.[10]||p.campos?.[11]||'Convocação registrada'):(r.motivosElegibilidade||[]).join(' · ')||'Apto para convocação')+'</td></tr>';
+      return '<tr style="'+tone+'"><td>'+esc(r.driverName||'Motorista não identificado')+'</td><td>'+esc(r.capacity)+' t</td><td>'+badge+'</td><td>'+esc(invited?(p.camposPorNome?.DESTINO_OPERACAO_NOME||p.campos?.[10]||p.campos?.[11]||'Convocação registrada'):(r.motivosElegibilidade||[]).join(' · ')||'Apto para convocação')+'</td></tr>';
     };
     const q=String(state.q||'').toLowerCase(),stFilter=String(state.status||'');
     const filtered=source.filter(r=>(!q||String(r.driverName||'').toLowerCase().includes(q))&&(!stFilter||getStatus(r)===stFilter));
