@@ -544,3 +544,7 @@ function FT_AUTO_CANCELAR_OPERACAO_(opId,motivo){
  }finally{lock.releaseLock();}
 }
 function FT_statusConvocacaoAutomaticaFullTime(token,opId){const u=obterSessao_(token);exigirAdmin_(u);const q=FT_AUTO_READ_()[String(opId)];if(!q)return {ativa:false,status:'NAO_INICIADA'};return {ativa:q.status==='EM_ANDAMENTO',status:q.status,vagas:q.vagas,aceitas:q.aceitas,pendentes:(q.pendentes||[]).length,filaRestante:(q.lista||[]).length-Number(q.cursor||0),destinos:(q.destinos||[]).map(g=>({destinoId:g.id,nome:g.nome,vagas:g.vagas,aceitas:g.aceitas||0,pendentes:(g.pendentes||[]).length,filaRestante:(g.lista||[]).length-Number(g.cursor||0)}))};}
+/** Ponto de entrada público para executar os testes puros pelo editor do Apps Script. */
+function EXECUTAR_TESTES_PUROS_ESCALA_DESTINO(){
+  return FT_EXECUTAR_TESTES_PUROS_ESCALA_DESTINO_();
+}
