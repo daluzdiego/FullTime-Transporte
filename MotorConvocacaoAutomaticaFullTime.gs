@@ -548,3 +548,123 @@ function FT_statusConvocacaoAutomaticaFullTime(token,opId){const u=obterSessao_(
 function EXECUTAR_TESTES_PUROS_ESCALA_DESTINO(){
   return FT_EXECUTAR_TESTES_PUROS_ESCALA_DESTINO_();
 }
+
+/**
+ * Diagnóstico operacional SOMENTE LEITURA da escala por destino.
+ * Não grava quotas, não persiste filas, não cria gatilhos, não cria ofertas e não envia mensagens.
+ * Executar passando token administrativo e ID da operação de HOMOLOGAÇÃO.
+ */
+function FT_DIAGNOSTICAR_DISTRIBUICAO_REAL_DESTINOS(token, operacaoId) {
+  var session = obterSessao_(token);
+  exigirAdmin_(session);
+  operacaoId = texto_(operacaoId, 100);
+  if (!operacaoId) throw new Error('Informe o ID da operação de homologação.');
+
+  var opSheet = getSheet_('OPERACOES');
+  var opMap = FT_AUTO_MAP_(opSheet);
+  var opRows = opSheet.getDataRange().getValues();
+  var op = opRows.slice(1).find(function(r) { return String(r[opMap.ID] || '') === operacaoId; });
+  if (!op) throw new Error('Operação não encontrada.');
+  var status = String(op[opMap.STATUS] || '').trim().toUpperCase();
+  if (status !== 'ABERTA' && status !== 'EM_ANDAMENTO') throw new Error('A operação precisa estar ABERTA ou EM_ANDAMENTO.');
+
+  var destSheet = getSheet_('DESTINOS_OPERACAO');
+  var destMap = FT_AUTO_MAP_(destSheet);
+  ['ID','OPERACAO_ID','VOLUME_PREVISTO_TONELADAS','MOTORISTAS_NECESSARIOS'].forEach(function(k) {
+    if (destMap[k] === undefined) throw new Error('Coluna obrigatória ausente em DESTINOS_OPERACAO: ' + k + '. Diagnóstico interrompido sem alterações.');
+  });
+  var destRows = destSheet.getDataRange().getValues().slice(1).filter(function(r) {
+    return String(r[destMap.OPERACAO_ID] || '') === operacaoId;
+  });
+  if (!destRows.length) throw new Error('A operação não possui destinos cadastrados.');
+
+  var partsSheet = getSheet_('PARTICIPACAO_OPERACOES');
+  var partsMap = FT_AUTO_MAP_(partsSheet);
+  ['OPERACAO_ID','DESTINO_OPERACAO_ID','STATUS_PARTICIPACAO','EXPIRA_EM','MOTORISTA_ID','CONJUNTO_ID'].forEach(function(k) {
+    if (partsMap[k] === undefined) throw new Error('Coluna obrigatória ausente em PARTICIPACAO_OPERACOES: ' + k + '. Diagnóstico interrompido sem alterações.');
+  });
+  var parts = partsSheet.getDataRange().getValues().slice(1);
+  var agenda = FT_AUTO_agendaAtual_(operacaoId);
+  var groups = destRows.map(function(r) {
+    var id = String(r[destMap.ID] || '');
+    var quotaRaw = r[destMap.MOTORISTAS_NECESSARIOS];
+    var quota = quotaRaw === '' || quotaRaw === null ? NaN : Number(quotaRaw);
+    if (!id) throw new Error('Destino sem ID. Diagnóstico interrompido.');
+    if (!Number.isInteger(quota) || quota < 0 || quota > 40) throw new Error('Defina uma quantidade inteira entre 0 e 40 em MOTORISTAS_NECESSARIOS para todos os destinos. Destino: ' + id);
+    var related = parts.filter(function(p) {
+      return String(p[partsMap.OPERACAO_ID] || '') === operacaoId &&
+        String(p[partsMap.DESTINO_OPERACAO_ID] || '') === id;
+    });
+    var accepted = related.filter(function(p) {
+      return ['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(p[partsMap.STATUS_PARTICIPACAO] || '').trim().toUpperCase());
+    }).length;
+    var pending = related.filter(function(p) {
+      if (String(p[partsMap.STATUS_PARTICIPACAO] || '').trim().toUpperCase() !== 'OFERTADA') return false;
+      if (!FT_AUTO_agendaOfertaIgual_(p, partsMap, agenda)) return false;
+      var raw = p[partsMap.EXPIRA_EM];
+      var exp = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
+      return isFinite(exp) && exp > Date.now();
+    }).length;
+    return {
+      id: id,
+      nome: [String(r[destMap.CLIENTE_DESTINO] || ''), String(r[destMap.LOCAL_ENTREGA] || '')].filter(Boolean).join(' — '),
+      volume: Number(r[destMap.VOLUME_PREVISTO_TONELADAS] || 0),
+      vagas: quota,
+      aceitas: accepted,
+      pendentes: pending,
+      remaining: Math.max(0, quota - accepted - pending),
+      lista: [],
+      cursor: 0
+    };
+  });
+  var totalVagas = groups.reduce(function(n,g) { return n + g.vagas; }, 0);
+  if (totalVagas < 1 || totalVagas > 40) throw new Error('A soma das vagas planejadas deve ficar entre 1 e 40.');
+
+  var allCandidates = ordenarCandidatosOperacaoFullTime(token, operacaoId);
+  var eligible = allCandidates.filter(function(c) { return c.eligible === true; });
+  var seenDrivers = new Set();
+  var uniqueEligible = eligible.filter(function(c) {
+    var id = String(c.driverId || '');
+    if (!id || seenDrivers.has(id)) return false;
+    seenDrivers.add(id);
+    return true;
+  });
+  var remainingTotal = groups.reduce(function(n,g) { return n + g.remaining; }, 0);
+  var enough = uniqueEligible.length >= remainingTotal;
+  var simulated = null;
+  if (remainingTotal > 0 && enough) {
+    var candidates = uniqueEligible.map(function(c) {
+      return {id:String(c.id),driverId:String(c.driverId),driverName:String(c.driverName || ''),capacity:Number(c.capacity || 0),posicao:c.posicao};
+    });
+    simulated = FT_AUTO_distribuirCandidatosPorDestino_(groups, candidates);
+  }
+  var result = {
+    ok: remainingTotal === 0 || enough,
+    modo: 'SOMENTE_LEITURA_SEM_GRAVACAO_SEM_FILA_SEM_GATILHO_SEM_OFERTA_SEM_EMAIL',
+    operacaoId: operacaoId,
+    statusOperacao: status,
+    destinos: groups.map(function(g) {
+      return {
+        destinoId:g.id,
+        nome:g.nome,
+        vagasPlanejadas:g.vagas,
+        aceitas:g.aceitas,
+        ofertasPendentes:g.pendentes,
+        vagasRestantes:g.remaining,
+        volumePrevisto:g.volume,
+        motoristasSimulados:g.lista.length,
+        semExcederVagas:g.lista.length <= g.remaining
+      };
+    }),
+    totalVagasPlanejadas:totalVagas,
+    vagasAindaAbertas:remainingTotal,
+    conjuntosElegiveis:eligible.length,
+    motoristasElegiveisUnicos:uniqueEligible.length,
+    candidatosInsuficientes:!enough,
+    distribuicaoSimuladaSemDuplicidade:simulated ? new Set(groups.flatMap(function(g){return g.lista.map(function(c){return c.driverId;});})).size === simulated.candidatosDistribuidos : remainingTotal === 0,
+    ofertasCriadas:0,
+    dadosAlterados:false
+  };
+  Logger.log('FT_DIAGNOSTICO_DISTRIBUICAO_REAL_DESTINOS ' + JSON.stringify(result));
+  return result;
+}
