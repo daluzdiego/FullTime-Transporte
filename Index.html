@@ -1518,23 +1518,30 @@
 
   function carregarPlanoEscalaPorDestino(operacaoId){
     const host=document.getElementById('destination-scale-plan-'+operacaoId);if(!host)return;
-    host.innerHTML='<div class="notice">Carregando destinos…</div>';
+    host.innerHTML='<div class="notice">Carregando destinos e situação da fila…</div>';
     google.script.run.withSuccessHandler(destinos=>{
       if(!document.getElementById('destination-scale-plan-'+operacaoId))return;
       const rows=Array.isArray(destinos)?destinos:[];
       if(!rows.length){host.innerHTML='<div class="notice">Esta operação ainda não possui destinos cadastrados.</div>';return;}
-      host.innerHTML='<section class="panel" style="display:block!important;width:100%;margin:12px 0;padding:16px;box-sizing:border-box"><h3 style="margin:0 0 6px">Planejamento de motoristas por destino</h3><p class="muted small">Defina quantos motoristas serão necessários em cada destino. O sistema priorizará a distribuição pelo volume de carga por vaga e aplicará os critérios de elegibilidade, disponibilidade, documentação e fila. Nenhuma convocação será enviada antes de confirmar este planejamento.</p><div class="table-wrap"><table><thead><tr><th>Destino</th><th>Volume previsto</th><th>Motoristas solicitados</th></tr></thead><tbody>'+rows.map(d=>'<tr><td><strong>'+esc(d.cliente||'')+'</strong><div class="muted small">'+esc(d.local||'')+(d.cidadeUf?' · '+esc(d.cidadeUf):'')+'</div></td><td>'+Number(d.previsto||0).toLocaleString('pt-BR',{maximumFractionDigits:2})+' t</td><td><input data-destino-vagas="'+esc(d.id)+'" type="number" min="0" max="40" step="1" value="'+Math.max(0,Math.min(40,Number(d.motoristasNecessarios||0)))+'" aria-label="Motoristas para '+esc(d.local||d.cliente||'destino')+'" style="width:110px;max-width:100%;min-height:40px;padding:8px 10px;box-sizing:border-box;border:1px solid #9db5d1;border-radius:7px;background:#fff;color:#173b66"></td></tr>').join('')+'</tbody></table></div><p class="muted small">A soma das vagas por destino deve ficar entre 1 e 40. Destinos com zero motorista permanecem cadastrados e poderão receber ajuste posterior.</p><button class="btn btn-primary" type="button" data-start-convocation onclick="iniciarConvocacaoAutomatica(\''+esc(operacaoId)+'\')">Gerar seleção e iniciar convocações</button></section>';
+      google.script.run.withSuccessHandler(queue=>{
+        const hasQueue=!!(queue&&queue.status&&queue.status!=='NAO_INICIADA');
+        const queueInfo=hasQueue?'<div class="notice"><strong>Fila de convocações: '+esc(queue.status)+'</strong><br>Vagas: '+esc(queue.vagas||0)+' · Aceites: '+esc(queue.aceitas||0)+' · Aguardando resposta: '+esc(queue.pendentes||0)+'. Você pode aumentar ou reduzir vagas respeitando os motoristas já aceitos e as ofertas pendentes.</div>':'';
+        const description=hasQueue?'Ajuste as quantidades por destino. Aumentos acrescentam candidatos à fila; reduções só são aceitas quando não removem vagas já ocupadas por aceite ou oferta pendente.':'Defina quantos motoristas serão necessários em cada destino. O sistema priorizará a distribuição pelo volume de carga por vaga e aplicará os critérios de elegibilidade, disponibilidade, documentação e fila. Nenhuma convocação será enviada antes de confirmar este planejamento.';
+        const label=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';
+        host.innerHTML='<section class="panel" style="display:block!important;width:100%;margin:12px 0;padding:16px;box-sizing:border-box"><h3 style="margin:0 0 6px">Planejamento de motoristas por destino</h3><p class="muted small">'+description+'</p>'+queueInfo+'<div class="table-wrap"><table><thead><tr><th>Destino</th><th>Volume previsto</th><th>Motoristas solicitados</th></tr></thead><tbody>'+rows.map(d=>'<tr><td><strong>'+esc(d.cliente||'')+'</strong><div class="muted small">'+esc(d.local||'')+(d.cidadeUf?' · '+esc(d.cidadeUf):'')+'</div></td><td>'+Number(d.previsto||0).toLocaleString('pt-BR',{maximumFractionDigits:2})+' t</td><td><input data-destino-vagas="'+esc(d.id)+'" type="number" min="0" max="40" step="1" value="'+Math.max(0,Math.min(40,Number(d.motoristasNecessarios||0)))+'" aria-label="Motoristas para '+esc(d.local||d.cliente||'destino')+'" style="width:110px;max-width:100%;min-height:40px;padding:8px 10px;box-sizing:border-box;border:1px solid #9db5d1;border-radius:7px;background:#fff;color:#173b66"></td></tr>').join('')+'</tbody></table></div><p class="muted small">A soma das vagas por destino deve ficar entre 1 e 40. Destinos com zero motorista permanecem cadastrados e poderão receber ajuste posterior.</p><button class="btn btn-primary" type="button" data-start-convocation data-has-queue="'+(hasQueue?'true':'false')+'" onclick="iniciarConvocacaoAutomatica(\''+esc(operacaoId)+'\')">'+label+'</button></section>';
+      }).withFailureHandler(err=>{host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível consultar a fila de convocações.')+'</div>';}).FT_statusConvocacaoAutomaticaFullTime(authToken,operacaoId);
     }).withFailureHandler(err=>{host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível carregar os destinos.')+'</div>';}).listarDestinosOperacaoFullTime(authToken,operacaoId);
   }
   async function iniciarConvocacaoAutomatica(operacaoId){
     const host=document.getElementById('auto-status-'+operacaoId);
     const plan=document.getElementById('destination-scale-plan-'+operacaoId);
     const button=plan?.querySelector('[data-start-convocation]');
+    const hasQueue=button?.getAttribute('data-has-queue')==='true';
     const operation=(dashboard?.operacoes||[]).find(o=>String(o.id)===String(operacaoId));
     const status=String(operation?.status||'').trim().toUpperCase();
-    if(status!=='ABERTA'){
-      const msg='A escala inicial por destino só pode ser definida enquanto a operação estiver ABERTA. Status atual: '+(operation?.status||'não identificado')+'.';
-      if(host)host.innerHTML='<div class="notice"><strong>Convocação não iniciada.</strong> '+esc(msg)+'</div>';
+    if((!hasQueue&&status!=='ABERTA')||(hasQueue&&!['ABERTA','EM_ANDAMENTO'].includes(status))){
+      const msg='O planejamento só pode ser alterado enquanto a operação estiver ABERTA ou EM_ANDAMENTO. Status atual: '+(operation?.status||'não identificado')+'.';
+      if(host)host.innerHTML='<div class="notice"><strong>Planejamento não alterado.</strong> '+esc(msg)+'</div>';
       toast(msg,true);return;
     }
     const destinos=Array.from(plan?.querySelectorAll('[data-destino-vagas]')||[]).map(input=>({destinoId:input.getAttribute('data-destino-vagas'),vagas:Math.floor(Number(input.value||0))}));
@@ -1545,24 +1552,28 @@
       const row=input?.closest('tr');return (row?.cells?.[0]?.innerText||'Destino')+': '+d.vagas;
     }).join('\n');
     if(button){button.disabled=true;button.textContent='Preparando seleção…';}
-    if(host)host.innerHTML='<div class="notice">Validando os conjuntos elegíveis e distribuindo as vagas por peso dos destinos…</div>';
+    if(host)host.innerHTML='<div class="notice">Validando vagas, aceites, ofertas pendentes e candidatos elegíveis…</div>';
     try{
-      const confirmed=await uiConfirm('O sistema selecionará os conjuntos elegíveis e enviará convocações conforme estas quantidades:\n\n'+resumo+'\n\nCada motorista terá 6 horas para responder. Recusas e expirações chamam o próximo elegível do mesmo destino.',{title:'Confirmar escala por destino',ok:'Confirmar e convocar'});
-      if(!confirmed){if(button){button.disabled=false;button.textContent='Gerar seleção e iniciar convocações';}if(host)host.innerHTML='';return;}
-      google.script.run.withSuccessHandler(res=>{
-        if(button){button.disabled=false;button.textContent='Gerar seleção e iniciar convocações';}
-        if(host)host.innerHTML='<div class="notice"><strong>Escala distribuída e convocações iniciadas.</strong><br>Vagas: '+esc(res.vagas||total)+' · Ofertas enviadas agora: '+esc(res.ofertasIniciais||0)+' · Conjuntos elegíveis distribuídos: '+esc(res.totalElegiveis||0)+'<ul>'+((res.destinos||[]).map(d=>'<li>'+esc(d.nome)+': '+esc(d.vagas)+' motorista(s)</li>').join(''))+'</ul>Prazo por resposta: 6 horas.</div>';
-        toast(res.message||'Convocações iniciadas por destino.');
-        google.script.run.withSuccessHandler(data=>{dashboard=parsePainelResponse(data);google.script.run.withSuccessHandler(rows=>{ftCandidatosOperacaoCache[operacaoId]=Array.isArray(rows)?rows:[];renderPainelDetalhesOperacao(operacaoId,'escala');}).withFailureHandler(e=>{renderPainelDetalhesOperacao(operacaoId,'escala');toast(e.message||'Escala atualizada, mas a lista de elegíveis não atualizou.',true);}).ordenarCandidatosOperacaoFullTime(authToken,operacaoId);}).withFailureHandler(e=>toast(e.message||'Convocações iniciadas, mas não foi possível atualizar a lista.',true)).obterPainelFullTime(authToken);
-      }).withFailureHandler(e=>{
-        if(button){button.disabled=false;button.textContent='Gerar seleção e iniciar convocações';}
-        const msg=e?.message||'Falha ao iniciar convocações.';
-        if(host)host.innerHTML='<div class="notice"><strong>Não foi possível iniciar.</strong><br>'+esc(msg)+'</div>';
+      const message=hasQueue?'O sistema ajustará as vagas por destino. Motoristas que já aceitaram e ofertas aguardando resposta serão preservados. Aumentos convocarão novos candidatos do destino; reduções abaixo das vagas ocupadas serão bloqueadas.':'O sistema selecionará os conjuntos elegíveis e enviará convocações conforme estas quantidades. Cada motorista terá 6 horas para responder; recusas e expirações chamam o próximo elegível do mesmo destino.';
+      const confirmed=await uiConfirm(message+'\n\n'+resumo,{title:hasQueue?'Confirmar ajuste de vagas':'Confirmar escala por destino',ok:hasQueue?'Salvar e atualizar fila':'Confirmar e convocar'});
+      if(!confirmed){if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}carregarPlanoEscalaPorDestino(operacaoId);return;}
+      const onSuccess=res=>{
+        if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}
+        if(host)host.innerHTML='<div class="notice"><strong>'+(hasQueue?'Planejamento atualizado.':'Escala distribuída e convocações iniciadas.')+'</strong><br>Vagas: '+esc(res.vagas||total)+' · Ofertas enviadas agora: '+esc(res.ofertasIniciais||0)+'<ul>'+((res.destinos||[]).map(d=>'<li>'+esc(d.nome)+': '+esc(d.vagas)+' vaga(s) · '+esc(d.aceitas||0)+' aceite(s) · '+esc(d.pendentes||0)+' aguardando</li>').join(''))+'</ul></div>';
+        toast(res.message||(hasQueue?'Planejamento atualizado.':'Convocações iniciadas por destino.'));
+        google.script.run.withSuccessHandler(data=>{dashboard=parsePainelResponse(data);google.script.run.withSuccessHandler(rows=>{ftCandidatosOperacaoCache[operacaoId]=Array.isArray(rows)?rows:[];renderPainelDetalhesOperacao(operacaoId,'escala');}).withFailureHandler(e=>{renderPainelDetalhesOperacao(operacaoId,'escala');toast(e.message||'Escala atualizada, mas a lista de elegíveis não atualizou.',true);}).ordenarCandidatosOperacaoFullTime(authToken,operacaoId);}).withFailureHandler(e=>toast(e.message||'Fila atualizada, mas não foi possível atualizar o painel.',true)).obterPainelFullTime(authToken);
+      };
+      const onFailure=e=>{
+        if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}
+        const msg=e?.message||'Falha ao salvar o planejamento.';
+        if(host)host.innerHTML='<div class="notice"><strong>Não foi possível salvar.</strong><br>'+esc(msg)+'</div>';
         toast(msg,true);
-      }).FT_iniciarConvocacaoAutomaticaFullTime(authToken,{operacaoId:operacaoId,destinos:destinos});
+      };
+      if(hasQueue)google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).FT_atualizarPlanejamentoVagasPorDestinoFullTime(authToken,{operacaoId:operacaoId,destinos:destinos});
+      else google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).FT_iniciarConvocacaoAutomaticaFullTime(authToken,{operacaoId:operacaoId,destinos:destinos});
     }catch(err){
-      if(button){button.disabled=false;button.textContent='Gerar seleção e iniciar convocações';}
-      const msg=err?.message||'Falha ao abrir a confirmação da escala.';
+      if(button){button.disabled=false;button.textContent=hasQueue?'Salvar ajuste e convocar':'Gerar seleção e iniciar convocações';}
+      const msg=err?.message||'Falha ao abrir a confirmação do planejamento.';
       if(host)host.innerHTML='<div class="notice"><strong>Falha na interface.</strong><br>'+esc(msg)+'</div>';
       toast(msg,true);
     }
