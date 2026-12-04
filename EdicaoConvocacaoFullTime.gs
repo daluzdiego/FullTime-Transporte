@@ -80,7 +80,7 @@ function FT_substituirConvocadoPendenteFullTime(token, ofertaId, novoConjuntoId,
     if (newDriverId && newDriverId === String(old[map.MOTORISTA_ID] || '')) throw new Error('O conjunto escolhido pertence ao mesmo motorista da convocação atual. Escolha outro motorista.');
     const conflict = rows.slice(1).some(r => {
       const st = String(r[map.STATUS_PARTICIPACAO] || '').trim().toUpperCase();
-      if (!['OFERTADA', 'ACEITA', 'ATIVO', 'SAIU', 'EM_VIAGEM'].includes(st)) return false;
+      if (!['OFERTADA', 'ACEITA', 'ATIVO', 'SAIU', 'EM_VIAGEM', 'RETORNOU'].includes(st)) return false;
       if (st === 'OFERTADA') {
         const raw = r[map.EXPIRA_EM], expiry = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
         if (!isFinite(expiry) || expiry <= Date.now()) return false;
