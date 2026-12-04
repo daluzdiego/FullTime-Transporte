@@ -114,7 +114,8 @@ function FT_substituirConvocadoPendenteFullTime(token, ofertaId, novoConjuntoId,
       OFERTADA_EM: now, RESPONDIDA_EM: '',
       EXPIRA_EM: new Date(now.getTime() + (typeof FT_AUTO_TTL_==='number' ? FT_AUTO_TTL_ : 6 * 60 * 60 * 1000)),
       ORIGEM_OFERTA: isAutoQueue ? 'FILA_AUTOMATICA' : 'PAINEL_ADMIN_SUBSTITUICAO',
-      OBSERVACOES_OFERTA: 'Substitui a oferta ' + ofertaId + '. ' + motivo
+      OBSERVACOES_OFERTA: 'Substitui a oferta ' + ofertaId + '. ' + motivo,
+      DESTINO_OPERACAO_ID: old[map.DESTINO_OPERACAO_ID] || '', DESTINO_OPERACAO_NOME: old[map.DESTINO_OPERACAO_NOME] || ''
     };
     Object.keys(fields).forEach(k => FT_CONV_set_(newRow, map, k, fields[k]));
     sh.appendRow(newRow);
@@ -126,6 +127,7 @@ function FT_substituirConvocadoPendenteFullTime(token, ofertaId, novoConjuntoId,
       const queues = FT_AUTO_READ_(), q = queues[operacaoId];
       if (q && q.status === 'EM_ANDAMENTO') {
         q.pendentes = (q.pendentes || []).map(id => String(id) === ofertaId ? newOfferId : id);
+        if(Array.isArray(q.destinos)){const group=q.destinos.find(g=>String(g.id)===String(old[map.DESTINO_OPERACAO_ID]||''));if(group)group.pendentes=(group.pendentes||[]).map(id=>String(id)===ofertaId?newOfferId:id);}
         if (!q.pendentes.includes(newOfferId)) q.pendentes.push(newOfferId);
         const cursor = Number(q.cursor || 0);
         const before = (q.lista || []).slice(0, cursor);
@@ -195,7 +197,7 @@ function FT_cancelarConvocacaoPendenteFullTime(token, ofertaId, motivo) {
     const origin=String(record[map.ORIGEM_OFERTA]||'').trim().toUpperCase();
     if(origin==='FILA_AUTOMATICA'&&typeof FT_AUTO_READ_==='function'&&typeof FT_AUTO_WRITE_==='function'){
       const queues=FT_AUTO_READ_(),q=queues[opId];
-      if(q&&q.status==='EM_ANDAMENTO'){q.pendentes=(q.pendentes||[]).filter(id=>String(id)!==ofertaId);FT_AUTO_WRITE_(queues);}
+      if(q&&q.status==='EM_ANDAMENTO'){q.pendentes=(q.pendentes||[]).filter(id=>String(id)!==ofertaId);if(Array.isArray(q.destinos))q.destinos.forEach(g=>{g.pendentes=(g.pendentes||[]).filter(id=>String(id)!==ofertaId);});FT_AUTO_WRITE_(queues);}
     }
     FT_CONV_appendEvent_({tipo:'OFERTA_RETIRADA_ADMIN',operacaoId:opId,motoristaId:record[map.MOTORISTA_ID],conjuntoId:record[map.CONJUNTO_ID],anterior:'OFERTADA',nova:'CANCELADA_ADMIN',motivo:motivo,autor:session.login||'ADMIN',ofertaId:ofertaId});
     auditar_(session,'RETIRAR_CONVOCACAO_PENDENTE','OPERACAO',opId,'Oferta '+ofertaId+' retirada. '+motivo);
@@ -205,7 +207,7 @@ function FT_cancelarConvocacaoPendenteFullTime(token, ofertaId, motivo) {
 
 
 /** Cria convocação manual para conjunto elegível quando não há fila automática ativa. */
-function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, motivo) {
+function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, motivo, destinoId) {
   const session=obterSessao_(token);exigirAdmin_(session);
   operacaoId=texto_(operacaoId,100);conjuntoId=texto_(conjuntoId,100);motivo=texto_(motivo||'Convocação manual pelo administrador.',500);
   if(!operacaoId||!conjuntoId)throw new Error('Selecione a operação e o conjunto.');
@@ -220,16 +222,12 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
     const candidates=ordenarCandidatosOperacaoFullTime(token,operacaoId),candidate=candidates.find(x=>String(x.id)===conjuntoId);
     if(!candidate||candidate.eligible!==true)throw new Error('O conjunto não está elegível. Atualize a análise de candidatos e confira documentos, capacidade e disponibilidade.');
     const sh=getSheet_('PARTICIPACAO_OPERACOES'),map=FT_CONV_ensureHeaders_(sh,FT_CONVOCACAO_CFG_20261110.PARTICIPACAO_HEADERS),rows=sh.getDataRange().getValues();
-    // O limite autorizado vem da própria operação. Elegibilidade nunca equivale a autorização.
-    const vagasAutorizadas=Number(oi.MOTORISTAS_NECESSARIOS!==undefined?op[oi.MOTORISTAS_NECESSARIOS]:0)||Number(queue&&queue.vagas||0);
-    if(!Number.isInteger(vagasAutorizadas)||vagasAutorizadas<1||vagasAutorizadas>40)
-      throw new Error('Defina primeiro, no cadastro da operação, a quantidade autorizada de motoristas (1 a 40). Nenhum convocado foi criado.');
-    const ocupados=rows.slice(1).filter(r=>
-      String(r[map.OPERACAO_ID]||'')===operacaoId&&
-      ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase())
-    ).length;
-    if(ocupados>=vagasAutorizadas)
-      throw new Error('Limite atingido: '+ocupados+' de '+vagasAutorizadas+' vagas autorizadas já estão ocupadas. A quantidade de aptos não aumenta esse limite.');
+    const ds=getSheet_('DESTINOS_OPERACAO'),dm=FT_AUTO_MAP_(ds),drows=ds.getDataRange().getValues(),dest=drows.slice(1).find(r=>String(r[dm.ID]||'')===destinoId&&String(r[dm.OPERACAO_ID]||'')===operacaoId);
+    if(!dest)throw new Error('Destino não pertence à operação selecionada.');
+    const vagasAutorizadas=Number(dest[dm.MOTORISTAS_NECESSARIOS]||0);
+    if(!Number.isInteger(vagasAutorizadas)||vagasAutorizadas<1||vagasAutorizadas>40)throw new Error('Defina primeiro as vagas desse destino no planejamento da escala.');
+    const ocupados=rows.slice(1).filter(r=>String(r[map.OPERACAO_ID]||'')===operacaoId&&String(r[map.DESTINO_OPERACAO_ID]||'')===destinoId&&['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
+    if(ocupados>=vagasAutorizadas)throw new Error('Limite atingido neste destino: '+ocupados+' de '+vagasAutorizadas+' vagas ocupadas.');
     const driverId=String(candidate.driverId||'');
     const conflict=rows.slice(1).some(r=>{
       const status=String(r[map.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
@@ -239,7 +237,7 @@ function FT_adicionarConvocadoManualFullTime(token, operacaoId, conjuntoId, moti
     });
     if(conflict)throw new Error('Este motorista ou conjunto já possui uma convocação ou participação em andamento.');
     const now=new Date(),id='OFT-'+Utilities.getUuid(),row=new Array(sh.getLastColumn()).fill('');
-    const fields={ID:id,CRIADO_EM:now,OPERACAO_ID:operacaoId,CONJUNTO_ID:conjuntoId,MOTORISTA_ID:driverId,STATUS_PARTICIPACAO:'OFERTADA',INICIO_EM:'',SAIDA_EM:'',RETORNO_EM:'',TONELADAS_MOVIMENTADAS:0,VIAGENS_CONCLUIDAS:0,MOTIVO:motivo,REGISTRADO_POR:session.login||'ADMIN',OFERTADA_EM:now,RESPONDIDA_EM:'',EXPIRA_EM:new Date(now.getTime()+(typeof FT_AUTO_TTL_==='number'?FT_AUTO_TTL_:6*60*60*1000)),ORIGEM_OFERTA:'PAINEL_ADMIN_MANUAL',OBSERVACOES_OFERTA:motivo,DATA_OPERACAO_OFERTA:op[oi.DATA_OPERACAO],HORARIO_OPERACAO_OFERTA:op[oi.JANELA_INICIO],JANELA_FIM_OFERTA:op[oi.JANELA_FIM]};
+    const fields={ID:id,CRIADO_EM:now,OPERACAO_ID:operacaoId,CONJUNTO_ID:conjuntoId,MOTORISTA_ID:driverId,STATUS_PARTICIPACAO:'OFERTADA',INICIO_EM:'',SAIDA_EM:'',RETORNO_EM:'',TONELADAS_MOVIMENTADAS:0,VIAGENS_CONCLUIDAS:0,MOTIVO:motivo,REGISTRADO_POR:session.login||'ADMIN',OFERTADA_EM:now,RESPONDIDA_EM:'',EXPIRA_EM:new Date(now.getTime()+(typeof FT_AUTO_TTL_==='number'?FT_AUTO_TTL_:6*60*60*1000)),ORIGEM_OFERTA:'PAINEL_ADMIN_MANUAL',OBSERVACOES_OFERTA:motivo,DATA_OPERACAO_OFERTA:op[oi.DATA_OPERACAO],HORARIO_OPERACAO_OFERTA:op[oi.JANELA_INICIO],JANELA_FIM_OFERTA:op[oi.JANELA_FIM],DESTINO_OPERACAO_ID:destinoId,DESTINO_OPERACAO_NOME:[String(dest[dm.CLIENTE_DESTINO]||''),String(dest[dm.LOCAL_ENTREGA]||'')].filter(Boolean).join(' — ')};
     Object.keys(fields).forEach(k=>FT_CONV_set_(row,map,k,fields[k]));
     sh.appendRow(row);
     if(typeof FT_AUTO_AGENDAR_LEMBRETES_EMAIL_==='function')FT_AUTO_AGENDAR_LEMBRETES_EMAIL_();
