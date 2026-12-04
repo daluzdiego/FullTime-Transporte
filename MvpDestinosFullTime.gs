@@ -62,7 +62,7 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
  var destinations=Array.isArray(data.destinos)?data.destinos:[];
  if(!date||!client||!name||!origin)throw new Error('Informe data, cliente responsável, nome da operação e origem.');
  if(!(volume>0&&isFinite(volume)))throw new Error('O volume total precisa ser maior que zero.');
- if(!(drivers>0&&drivers<=1000))throw new Error('Informe a quantidade inteira de motoristas necessários.');
+ if(!(drivers>=0&&drivers<=1000))throw new Error('Quantidade inicial de motoristas inválida. A definição de vagas será feita por destino após iniciar a operação.');
  if(!(trips>=0&&trips<=100000))trips=0;
  if(!['PADRAO','ALTO_DESEMPENHO','MANOBRA_DIFICIL','PRAZO_NAVIO'].includes(category))throw new Error('Categoria de escala inválida.');
  if(!['DESCARGA_NAVIO','TRANSFERENCIA_FABRICAS','REMOCAO_INTERNA','OUTRA'].includes(type))throw new Error('Tipo de operação inválido.');
