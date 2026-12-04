@@ -118,6 +118,8 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
   const totalVagas=groups.reduce((n,g)=>n+g.vagas,0);
   if(totalVagas<1||totalVagas>40)throw new Error('A soma das vagas por destino deve ficar entre 1 e 40 motoristas.');
   const ps=getSheet_('PARTICIPACAO_OPERACOES'),pm=FT_AUTO_prepararCabecalhosDestino_(ps),participations=ps.getDataRange().getValues(),currentAgenda=FT_AUTO_agendaAtual_(opId);
+  const unassignedExisting=participations.slice(1).filter(r=>String(r[pm.OPERACAO_ID]||'')===opId&&!String(r[pm.DESTINO_OPERACAO_ID]||'').trim()&&['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase()));
+  if(unassignedExisting.length)throw new Error('Esta operação possui '+unassignedExisting.length+' convocação(ões)/participação(ões) anterior(es) sem destino vinculado. Faça a conferência dessas participações antes de iniciar a nova escala por destino. Nenhuma nova oferta foi criada.');
   groups.forEach(g=>{
    const related=participations.slice(1).filter(r=>String(r[pm.OPERACAO_ID]||'')===opId&&String(r[pm.DESTINO_OPERACAO_ID]||'')===g.id);
    g.aceitas=related.filter(r=>['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r[pm.STATUS_PARTICIPACAO]||'').trim().toUpperCase())).length;
@@ -125,7 +127,7 @@ function FT_iniciarConvocacaoAutomaticaFullTime(token,data){
    g.remaining=Math.max(0,g.vagas-g.aceitas-g.pendentes.length);
   });
   const remainingTotal=groups.reduce((n,g)=>n+g.remaining,0);
-  if(remainingTotal<1)throw new Error('Todos os motoristas planejados para estes destinos já aceitaram. Nenhuma convocação adicional foi criada.');
+  if(remainingTotal<1)throw new Error('Todos os lugares planejados já estão ocupados por aceites ou convocações aguardando resposta. Nenhuma convocação adicional foi criada.');
   const candidates=ordenarCandidatosOperacaoFullTime(token,opId).filter(x=>x.eligible===true);
   if(candidates.length<remainingTotal)throw new Error('Há '+candidates.length+' conjunto(s) elegível(is) disponível(is), mas faltam '+remainingTotal+' motorista(s) para completar as vagas ainda abertas. Ajuste as quantidades ou regularize a frota.');
   FT_AUTO_distribuirCandidatosPorDestino_(groups,candidates);
