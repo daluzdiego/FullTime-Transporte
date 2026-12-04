@@ -122,13 +122,13 @@ function FT_alterarDestinoConvocadoFullTime(token,ofertaId,destinoId,motivo){
    return ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(r.values[ftMvpCol_(pm,'STATUS_PARTICIPACAO')]||'').toUpperCase());
   }).length;
   if(occupied>=quota)throw new Error('O destino já atingiu as '+quota+' vaga(s) planejadas. Aumente a quantidade de motoristas desse destino antes de transferir.');
-  var name=[String(target.values[ftMvpCol_(dm,'CLIENTE_DESTINO')]||''),String(target.values[ftMvpCol_(dm,'LOCAL_ENTREGA')]||'')].filter(Boolean).join(' — ');
-  parts.getRange(part.row,ftMvpCol_(pm,'DESTINO_OPERACAO_ID')+1,1,2).setValues([[destinoId,name]]);
+  var oldDestinationId=String(part.values[ftMvpCol_(pm,'DESTINO_OPERACAO_ID')]||''),name=[String(target.values[ftMvpCol_(dm,'CLIENTE_DESTINO')]||''),String(target.values[ftMvpCol_(dm,'LOCAL_ENTREGA')]||'')].filter(Boolean).join(' — ');
+  parts.getRange(part.row,ftMvpCol_(pm,'DESTINO_OPERACAO_ID')+1).setValue(destinoId);parts.getRange(part.row,ftMvpCol_(pm,'DESTINO_OPERACAO_NOME')+1).setValue(name);
   if(typeof FT_AUTO_READ_==='function'&&typeof FT_AUTO_WRITE_==='function'){
    var queues=FT_AUTO_READ_(),q=queues[opId];
    if(q&&Array.isArray(q.destinos)){q.destinos.forEach(function(g){g.pendentes=(g.pendentes||[]).filter(function(id){return String(id)!==ofertaId;});});var group=q.destinos.find(function(g){return String(g.id)===destinoId;});if(group){group.pendentes=group.pendentes||[];group.pendentes.push(ofertaId);}FT_AUTO_WRITE_(queues);}
   }
-  if(typeof FT_CONV_appendEvent_==='function')FT_CONV_appendEvent_({tipo:'DESTINO_CONVOCACAO_ALTERADO',operacaoId:opId,motoristaId:part.values[ftMvpCol_(pm,'MOTORISTA_ID')],conjuntoId:part.values[ftMvpCol_(pm,'CONJUNTO_ID')],anterior:String(part.values[ftMvpCol_(pm,'DESTINO_OPERACAO_ID')]||''),nova:destinoId,motivo:motivo,autor:session.login||'ADMIN',ofertaId:ofertaId});
+  if(typeof FT_CONV_appendEvent_==='function')FT_CONV_appendEvent_({tipo:'DESTINO_CONVOCACAO_ALTERADO',operacaoId:opId,motoristaId:part.values[ftMvpCol_(pm,'MOTORISTA_ID')],conjuntoId:part.values[ftMvpCol_(pm,'CONJUNTO_ID')],anterior:oldDestinationId,nova:destinoId,motivo:motivo,autor:session.login||'ADMIN',ofertaId:ofertaId});
   _ftMvpAuditSafe_(session,'ALTERAR_DESTINO_CONVOCADO',opId,'Oferta '+ofertaId+'; novo destino '+name+'. '+motivo);
   return {ok:true,ofertaId:ofertaId,destinoId:destinoId,destinoNome:name,message:'Destino alterado. A convocação continua pendente e aguardando aceite do motorista.'};
  }finally{lock.releaseLock();}
