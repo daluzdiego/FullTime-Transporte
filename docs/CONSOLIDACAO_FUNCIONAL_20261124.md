@@ -77,7 +77,7 @@ O Centro deve apresentar, por operação:
 - Arquivo é armazenado em pasta privada do Drive e relacionado a operação, participação, motorista e destino.
 - Guia `TICKETS` usa cabeçalhos nomeados; migração é aditiva e não deve reordenar nem apagar colunas existentes.
 - Estados iniciais de conferência: `AGUARDANDO_CONFERENCIA`.
-- OCR/leitura automática e validação contábil não fazem parte da etapa atual. Não prometer extração automática de valores até existir implementação e teste específico.
+- Leitura multimodal do ticket pelo Gemini está implementada na branch de entrega; extrai campos visíveis e grava o resultado em `METADADOS`. A confirmação humana é obrigatória antes da contabilização. A leitura real depende de `FT_GEMINI_API_KEY` e ainda precisa de homologação integrada.
 - Limite e formatos aceitos devem ser validados no backend antes do envio.
 
 ### 2.6 Cadastros, frota e documentos
@@ -103,7 +103,7 @@ O Centro deve apresentar, por operação:
 | Preparação de `DESTINOS_OPERACAO` | Log `FT_MVP_PREPARACAO_DESTINOS`: ok=true; guia existente; 13 colunas; `ID_DESTINO` acrescentado | **Aprovado** |
 | Preparação de `TICKETS` e pasta Drive | Log `FT_RECIBOS_PREPARACAO`: ok=true; guia TICKETS; 29 colunas; pasta “FULL TIME — Recibos de Viagem”; propriedade configurada | **Aprovado para preparação** |
 | Auditoria somente leitura de TICKETS e acesso Drive | Função `testarEstruturaRecibosViagemFullTime()` disponível em `RecibosViagemFullTime.gs`; ainda aguarda log do usuário | **Pendente** |
-| Teste real de foto/associação operação-participação-destino | Depende da auditoria estrutural e de dados fictícios válidos | **Não iniciado** |
+| Teste real de foto/associação operação-participação-destino e leitura Gemini | Implementação recuperada do PR #11 e adaptada ao vínculo por participação; falta homologação com chave Gemini e ticket fictício | **Pendente** |
 | Testes funcionais da entrada IA → revisão → aprovação → geração | Há checklist em `docs/TESTES.md`; não há evidência de conclusão nesta rodada | **Pendente de homologação** |
 | Convocação, resposta do motorista e confirmação administrativa ponta a ponta | Código e regras existem; faltam evidências atuais de ponta a ponta | **Pendente de homologação** |
 | Centro de Operações com dados reais de movimentação | Funções e cálculos presentes; validar os indicadores e a apresentação no Apps Script | **Pendente de homologação** |
