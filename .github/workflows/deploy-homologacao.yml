@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: release/entrega-sexta-20261207
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -33,20 +33,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: release/entrega-sexta-20261207
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Instalar clasp
         run: npm install --global @google/clasp
-      - name: Preparar autenticação Google
+      - name: Preparar autenticação da conta Google da Feeds
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           CLASP_JSON: ${{ secrets.CLASP_JSON }}
         run: |
           test -n "$CLASPRC_JSON" || (echo "Secret CLASPRC_JSON não configurado." && exit 1)
           test -n "$CLASP_JSON" || (echo "Secret CLASP_JSON não configurado." && exit 1)
-          mkdir -p "$HOME"
+          node -e 'const p=JSON.parse(process.env.CLASP_JSON); if(p.scriptId!=="1UhGHxKcZF6g9OdueUfy7gnaPZATLRzNCSH8AYGUybC_aBaGk5L0Swn-W" || p.rootDir!==".") process.exit(1)'
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           printf '%s' "$CLASP_JSON" > "$GITHUB_WORKSPACE/.clasp.json"
           chmod 600 "$HOME/.clasprc.json" "$GITHUB_WORKSPACE/.clasp.json"
