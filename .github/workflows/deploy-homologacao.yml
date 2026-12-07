@@ -1,0 +1,60 @@
+name: Full Time — homologação Apps Script
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fulltime-apps-script-homologacao
+  cancel-in-progress: false
+
+jobs:
+  syntax:
+    name: Validar sintaxe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release/entrega-sexta-20261207
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validar JavaScript e Apps Script
+        run: node scripts/check-syntax.mjs
+
+  deploy-homologacao:
+    name: Publicar somente na homologação
+    needs: syntax
+    if: github.ref == 'refs/heads/release/entrega-sexta-20261207'
+    runs-on: ubuntu-latest
+    environment: homologacao
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release/entrega-sexta-20261207
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar clasp
+        run: npm install --global @google/clasp
+      - name: Preparar autenticação Google
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          CLASP_JSON: ${{ secrets.CLASP_JSON }}
+        run: |
+          test -n "$CLASPRC_JSON" || (echo "Secret CLASPRC_JSON não configurado." && exit 1)
+          test -n "$CLASP_JSON" || (echo "Secret CLASP_JSON não configurado." && exit 1)
+          mkdir -p "$HOME"
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '%s' "$CLASP_JSON" > "$GITHUB_WORKSPACE/.clasp.json"
+          chmod 600 "$HOME/.clasprc.json" "$GITHUB_WORKSPACE/.clasp.json"
+      - name: Conferir arquivos que serão sincronizados
+        run: clasp show-file-status --json
+      - name: Enviar arquivos para o projeto de homologação
+        run: clasp push --force
+      - name: Atualizar a implantação existente de homologação
+        env:
+          DEPLOYMENT_ID: AKfycbwG-wOLcfhYvzC9VcxnXbjSqvgTUF-GNd0lfhPqSzU_zYJSwLHtXBOoL6Q8gJlZ-64fSQ
+        run: clasp create-deployment --deploymentId "$DEPLOYMENT_ID" --description "Homologação via GitHub Actions — ${GITHUB_SHA}"
