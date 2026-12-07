@@ -19,7 +19,7 @@
 - **Enviar:** registro completo da execução, incluindo o JSON iniciado por `FT_TESTE_ESTRUTURA_RECIBOS`.
 - **Critério:** se qualquer item divergir, parar e corrigir antes do teste de foto.
 
-Após o TESTE 3, executar somente o teste de foto fictícia com vínculo a operação, participação e destino. Depois seguir a ordem do documento `docs/CONSOLIDACAO_FUNCIONAL_20261124.md`.
+Após o TESTE 3, executar somente o teste de foto fictícia com vínculo a operação, participação e destino. A branch de entrega recupera a leitura multimodal Gemini e a confirmação de carregamento/descarga. O teste integrado deve comprovar: (a) foto salva no Drive; (b) leitura IA registrada em `METADADOS`; (c) número do ticket e peso líquido corretos; (d) carregamento contabilizado uma única vez; (e) descarga vinculada ao carregamento original e viagem concluída sem novo desconto de peso. Depois seguir a ordem do documento `docs/CONSOLIDACAO_FUNCIONAL_20261124.md`.
 
 
 Executar com dados fictícios, em implantação de teste, antes de cadastrar dados reais.
