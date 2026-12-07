@@ -197,7 +197,27 @@ function listarRecibosViagemFullTime(token,operacaoId){
   operacaoId=String(operacaoId||'').trim();if(!operacaoId)throw new Error('Informe a operação.');
   var sh=ftTicketSheet_(),map=ftTicketMap_(sh),last=sh.getLastRow();if(last<2)return [];
   return sh.getRange(2,1,last-1,sh.getLastColumn()).getValues().filter(function(r){return String(r[map.OPERACAO_ID]||'')===operacaoId;}).map(function(r){
-    return {id:String(r[map.ID]||''),data:r[map.RECEBIDO_EM] instanceof Date?r[map.RECEBIDO_EM].toISOString():String(r[map.RECEBIDO_EM]||''),motoristaId:String(r[map.MOTORISTA_ID]||''),tipo:String(r[map.TIPO_RECIBO]||''),url:String(r[map.DRIVE_URL]||''),nome:String(r[map.NOME_ARQUIVO]||''),status:String(r[map.STATUS]||''),destinoId:String(r[map.DESTINO_ID]||''),observacoes:String(r[map.OBSERVACOES]||'')};
+    var meta=ftTicketJsonMeta_(r,map),ai=meta.iaDados||{};
+    return {
+      id:String(r[map.ID]||''),
+      data:r[map.RECEBIDO_EM] instanceof Date?r[map.RECEBIDO_EM].toISOString():String(r[map.RECEBIDO_EM]||''),
+      motoristaId:String(r[map.MOTORISTA_ID]||''),
+      tipo:String(r[map.TIPO_RECIBO]||''),
+      url:String(r[map.DRIVE_URL]||''),
+      nome:String(r[map.NOME_ARQUIVO]||''),
+      status:String(r[map.STATUS]||''),
+      destinoId:String(r[map.DESTINO_ID]||''),
+      participacaoId:String(r[map.PARTICIPACAO_ID]||''),
+      observacoes:String(r[map.OBSERVACOES]||''),
+      iaStatus:String(meta.iaStatus||''),
+      iaDados:ai,
+      complementoConfirmado:meta.complementoConfirmado===true,
+      contabilizacaoPeso:meta.contabilizacaoPeso||'',
+      viagemValidada:meta.viagemValidada||'',
+      numeroTicket:String(meta.numeroTicket||''),
+      pesoContabilizadoToneladas:meta.pesoContabilizadoToneladas||'',
+      carregamentoVinculadoId:String(meta.carregamentoVinculadoId||'')
+    };
   }).reverse();
 }
 
