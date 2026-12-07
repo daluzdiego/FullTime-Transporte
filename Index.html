@@ -1582,7 +1582,7 @@
       (parts.length?'<form id="receipt-form-'+esc(id)+'" onsubmit="enviarReciboViagemUI(event,\''+esc(id)+'\')"><div class="form-grid">'+
       '<div class="field"><label>Motorista / participação *</label><select id="receipt-part-'+esc(id)+'" required>'+options+'</select></div>'+
       '<div class="field"><label>Destino *</label><select id="receipt-dest-'+esc(id)+'" required><option value="">Carregando destinos…</option></select></div>'+
-      '<div class="field"><label>Tipo de comprovante *</label><select id="receipt-type-'+esc(id)+'" required><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option><option value="COMPROVANTE_ENTREGA">Comprovante de entrega</option><option value="OUTRO">Outro</option></select></div>'+
+      '<div class="field"><label>Tipo de comprovante *</label><select id="receipt-type-'+esc(id)+'" required><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select></div>'+
       '<div class="field"><label>Foto do recibo *</label><input id="receipt-file-'+esc(id)+'" type="file" accept="image/*" capture="environment" required><span class="muted small">No celular, abre a câmera. No computador, permite selecionar a imagem.</span></div>'+
       '<div class="field span-2"><label>Observações</label><textarea id="receipt-note-'+esc(id)+'" rows="2" maxlength="1000"></textarea></div></div>'+
       '<div id="receipt-error-'+esc(id)+'" class="error"></div><div class="form-actions"><button id="receipt-submit-'+esc(id)+'" class="btn btn-primary" type="submit">Salvar comprovante</button></div></form>':'<div class="notice">Não há motorista com aceite registrado nesta operação. O comprovante ficará disponível após a confirmação da convocação.</div>')+
@@ -1617,7 +1617,32 @@
   }
   function renderPesagensOperacao(id){
     const host=document.getElementById('op-pesagens-'+id);if(!host)return;
-    host.innerHTML='<div class="ops-empty-state"><strong>Conferência de pesagens</strong><p>O fluxo exige ticket original de carregamento e ticket original de descarga, conferência da divergência, aprovação administrativa e só então conclusão da viagem. Os registros individuais ainda não estão carregados nesta tela.</p><span class="badge badge-pending">Integração da listagem pendente</span></div>';
+    host.innerHTML='<div class="panel"><div class="panel-head"><h3>Conferência de tickets e pesagens</h3><button class="btn btn-secondary" type="button" onclick="renderPesagensOperacao(\''+esc(id)+'\')">↻ Atualizar</button></div><div class="panel-body"><div class="empty">Carregando tickets e dados extraídos pela IA…</div></div></div>';
+    google.script.run.withSuccessHandler(rows=>renderPesagensOperacaoLista(id,Array.isArray(rows)?rows:[]))
+      .withFailureHandler(err=>{if(host)host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível carregar os tickets desta operação.')+'</div>';})
+      .listarRecibosViagemFullTime(authToken,id);
+  }
+  function renderPesagensOperacaoLista(id,rows){
+    const host=document.getElementById('op-pesagens-'+id);if(!host)return;
+    if(!rows.length){host.innerHTML='<div class="ops-empty-state"><strong>Nenhum ticket recebido</strong><p>Os tickets enviados pelos motoristas aparecerão aqui com a leitura da IA e a conferência administrativa.</p></div>';return;}
+    const labelStatus=s=>({'AGUARDANDO_ANALISE_IA':'Aguardando leitura da IA','AGUARDANDO_CONFERENCIA':'Aguardando conferência','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA':'Carregamento contabilizado · aguardando descarga','VIAGEM_VALIDADA':'Viagem validada','ERRO':'Falha na leitura'}[s]||s||'Sem status');
+    const cards=rows.map(r=>{
+      const ai=r.iaDados||{},done=r.viagemValidada==='SIM'||r.status==='VIAGEM_VALIDADA',loadDone=r.contabilizacaoPeso==='CONFIRMADA';
+      const fields=[['Número do ticket',ai.numero_documento||r.numeroTicket],['Data/hora',ai.data_hora],['Placa',ai.placa_veiculo],['Motorista',ai.motorista],['Produto',ai.produto],['Peso bruto',ai.peso_bruto_kg],['Tara',ai.tara_kg],['Peso líquido',ai.peso_liquido_kg],['Origem',ai.origem],['Destino impresso',ai.destino_impresso],['Confiança',ai.confianca_geral!=null?(Math.round(Number(ai.confianca_geral)*100)+'%'):'—']];
+      const details=fields.filter(x=>x[1]!==undefined&&x[1]!==null&&String(x[1])!=='').map(x=>'<div class="ops-info-line"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join('');
+      const needs=ai.precisa_complemento===true||Number(ai.confianca_geral||0)<0.8;
+      const action=!done&&r.status==='AGUARDANDO_CONFERENCIA'?(r.tipo==='CARREGAMENTO'&&!loadDone?'<button class="btn btn-primary" type="button" onclick="confirmarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\'CARREGAMENTO\')">Conferir e contabilizar carregamento</button>':r.tipo==='DESCARGA'?'<button class="btn btn-primary" type="button" onclick="confirmarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\'DESCARGA\')">Conferir e concluir viagem</button>':''):'';
+      const warning=needs&&!r.complementoConfirmado?'<div class="notice">A IA sinalizou campos duvidosos. Confira a imagem e registre um complemento antes de confirmar.</div>':'';
+      return '<article class="ops-info-card" style="margin-bottom:14px"><div class="panel-head"><div><strong>'+esc(r.tipo==='CARREGAMENTO'?'Ticket de carregamento':r.tipo==='DESCARGA'?'Ticket de descarga':r.tipo)+'</strong><div class="muted small">'+esc(formatDate(String(r.data||'').slice(0,10)))+' · '+esc(r.motoristaId||'Motorista não identificado')+'</div></div><span class="badge '+(done?'badge-success':loadDone?'badge-pending':'badge-pending')+'">'+esc(labelStatus(r.status))+'</span></div><div class="ops-detail-grid">'+details+'</div><p class="small muted">Arquivo: <a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir foto original')+'</a></p>'+(r.observacoes?'<p class="small">Observações: '+esc(r.observacoes)+'</p>':'')+warning+(action?'<div class="form-actions">'+action+'</div>':'')+(done?'<p class="notice">Esta viagem já foi validada. O peso não será lançado novamente.</p>':'')+'</article>';
+    }).join('');
+    host.innerHTML='<div class="panel"><div class="panel-head"><h3>Conferência de tickets e pesagens</h3><span class="muted small">'+rows.length+' registro(s)</span><button class="btn btn-secondary" type="button" onclick="renderPesagensOperacao(\''+esc(id)+'\')">↻ Atualizar</button></div><div class="panel-body">'+cards+'</div></div>';
+  }
+  async function confirmarTicketAdminUI(reciboId,operacaoId,tipo){
+    const message=tipo==='CARREGAMENTO'?'Confirma os dados deste ticket? O peso líquido será lançado uma única vez no saldo da operação.':'Confirma este ticket de descarga? A viagem será concluída sem descontar o peso novamente.';
+    if(!await uiConfirm(message,{title:'Conferir ticket',ok:'Confirmar'}))return;
+    const fn=tipo==='CARREGAMENTO'?'confirmarTicketCarregamentoFullTime':'confirmarTicketDescargaFullTime';
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Ticket conferido.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível confirmar o ticket.',true))[fn](authToken,reciboId);
   }
   function renderDocumentosOperacao(id){
     const host=document.getElementById('op-documentos-'+id);if(!host)return;
