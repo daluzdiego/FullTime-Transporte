@@ -1,0 +1,15 @@
+# Exclui historico, documentacao, scripts auxiliares e arquivos do GitHub.
+# Mantem appsscript.json: o manifesto precisa ser enviado ao Apps Script.
+archive/**
+docs/**
+scripts/**
+.github/**
+README*
+*.md
+*.mjs
+*.jsonl
+*.log
+
+# Arquivos locais de configuracao/autenticacao (tambem sao dotfiles).
+.clasprc.json
+.clasp.json
