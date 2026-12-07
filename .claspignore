@@ -1,0 +1,17 @@
+# Somente arquivos ativos na raiz devem ser enviados ao Apps Script.
+# O clasp push substitui o conjunto de arquivos do projeto remoto.
+
+# Histórico, documentação, testes Node e configuração do GitHub
+archive/**
+docs/**
+scripts/**
+.github/**
+README*
+*.md
+*.mjs
+*.jsonl
+*.log
+
+# Arquivos locais de autenticação/configuração
+.clasprc.json
+.clasp.json
