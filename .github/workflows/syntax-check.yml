@@ -1,9 +1,9 @@
 name: Full Time syntax checks
 on:
   push:
-    branches: [main, fulltime-2.0]
+    branches: [main, fulltime-2.0, release/entrega-sexta-20261207]
   pull_request:
-    branches: [main, fulltime-2.0]
+    branches: [main, fulltime-2.0, release/entrega-sexta-20261207]
   workflow_dispatch:
 permissions:
   contents: read
