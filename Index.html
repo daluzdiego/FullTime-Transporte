@@ -850,8 +850,11 @@
     if(d.campos_duvidosos&&d.campos_duvidosos.length)out+='<small>Conferir: '+esc(d.campos_duvidosos.join(', '))+'</small>';
     const detected=String(d.tipo_documento||'').toUpperCase();
     const selected=String(tipoSelecionado||'').toUpperCase();
-    const mismatch=ai.status==='ANALISADO'&&['CARREGAMENTO','DESCARGA'].includes(detected)&&detected!==selected;
-    if(mismatch){
+    const validDetected=['CARREGAMENTO','DESCARGA'].includes(detected);
+    const mismatch=ai.status==='ANALISADO'&&validDetected&&detected!==selected;
+    if(ai.status==='ANALISADO'&&!validDetected){
+      out+='<div class="notice receipt-type-mismatch"><strong>A IA não conseguiu classificar o comprovante como carregamento ou descarga.</strong><br>Não será possível contabilizar até a leitura ser corrigida.</div>';
+    }else if(mismatch){
       out+='<div class="notice receipt-type-mismatch"><strong>Tipo selecionado: '+esc(selected)+'. A IA identificou: '+esc(detected)+'.</strong><br>O sistema não permitirá contabilizar enquanto os tipos estiverem diferentes.<br><button class="btn btn-secondary" type="button" id="receipt-correct-type-'+participacaoId+'">Corrigir para '+(detected==='CARREGAMENTO'?'carregamento':'descarga')+'</button></div>';
     }else if(ai.status==='ANALISADO'){
       out+='<div class="notice" style="margin-top:10px"><strong>Confira os dados antes de confirmar.</strong><br>O peso será contabilizado somente no carregamento. A descarga apenas conclui a viagem.</div>';
@@ -861,7 +864,7 @@
     if(saveNote)saveNote.addEventListener('click',()=>salvarComplementoReciboPortal(participacaoId,res.id));
     const correctButton=document.getElementById('receipt-correct-type-'+participacaoId);
     if(correctButton)correctButton.addEventListener('click',()=>corrigirTipoReciboPortal(res.id,participacaoId,detected,needs,correctButton));
-    if(ai.status==='ANALISADO'&&!mismatch)anexarBotaoConfirmacaoTicketPortal(host,res.id,participacaoId,detected,needs);
+    if(ai.status==='ANALISADO'&&validDetected&&!mismatch)anexarBotaoConfirmacaoTicketPortal(host,res.id,participacaoId,detected,needs);
     if(preview)preview.innerHTML='<span>Foto enviada · '+(ai.status==='ANALISADO'?'leitura da IA concluída':'aguardando leitura/conferência')+'</span>';
     if(form)form.querySelectorAll('button').forEach(b=>b.disabled=false);
     if(ai.status==='ANALISADO')toast(mismatch?'A IA identificou uma divergência no tipo. Corrija antes de confirmar.':'Ticket lido. Confira os dados antes de confirmar.');
