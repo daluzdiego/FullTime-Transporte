@@ -114,9 +114,15 @@ function FT_alterarDestinoConvocadoFullTime(token,ofertaId,destinoId,motivo){
   var prows=ftMvpReadRows_(parts),part=prows.find(function(r){return String(r.values[ftMvpCol_(pm,'ID')])===ofertaId;});
   if(!part)throw new Error('Convocação não encontrada.');
   var status=String(part.values[ftMvpCol_(pm,'STATUS_PARTICIPACAO')]||'').toUpperCase();
-  if(status!=='OFERTADA')throw new Error('O destino só pode ser alterado enquanto a convocação aguarda resposta. Após o aceite, o vínculo fica bloqueado.');
-  var expRaw=part.values[ftMvpCol_(pm,'EXPIRA_EM')],expiry=expRaw instanceof Date?expRaw.getTime():new Date(expRaw).getTime();
-  if(!isFinite(expiry)||expiry<=Date.now())throw new Error('A convocação expirou. Atualize a escala antes de alterar o destino.');
+  var oldDestinationId=String(part.values[ftMvpCol_(pm,'DESTINO_OPERACAO_ID')]||'');
+  var activeStatuses=['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','EM_OPERACAO'];
+  var initialDestinationAssignment=!oldDestinationId&&activeStatuses.indexOf(status)>=0;
+  var pendingOffer=status==='OFERTADA';
+  if(!pendingOffer&&!initialDestinationAssignment)throw new Error('Só é permitido alterar destino de convocação pendente ou definir o primeiro destino de uma participação confirmada que ainda esteja sem destino.');
+  if(pendingOffer){
+   var expRaw=part.values[ftMvpCol_(pm,'EXPIRA_EM')],expiry=expRaw instanceof Date?expRaw.getTime():new Date(expRaw).getTime();
+   if(!isFinite(expiry)||expiry<=Date.now())throw new Error('A convocação expirou. Atualize a escala antes de alterar o destino.');
+  }
   var opId=String(part.values[ftMvpCol_(pm,'OPERACAO_ID')]||''),dest=ftMvpSheet_('DESTINOS_OPERACAO'),dm=ftMvpMap_(dest),drows=ftMvpReadRows_(dest);
   var target=drows.find(function(r){return String(r.values[ftMvpCol_(dm,'ID')])===destinoId&&String(r.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
   if(!target)throw new Error('O destino selecionado não pertence a esta operação.');
@@ -127,15 +133,15 @@ function FT_alterarDestinoConvocadoFullTime(token,ofertaId,destinoId,motivo){
    return ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r.values[ftMvpCol_(pm,'STATUS_PARTICIPACAO')]||'').toUpperCase());
   }).length;
   if(occupied>=quota)throw new Error('O destino já atingiu as '+quota+' vaga(s) planejadas. Aumente a quantidade de motoristas desse destino antes de transferir.');
-  var oldDestinationId=String(part.values[ftMvpCol_(pm,'DESTINO_OPERACAO_ID')]||''),name=[String(target.values[ftMvpCol_(dm,'CLIENTE_DESTINO')]||''),String(target.values[ftMvpCol_(dm,'LOCAL_ENTREGA')]||'')].filter(Boolean).join(' — ');
+  var name=[String(target.values[ftMvpCol_(dm,'CLIENTE_DESTINO')]||''),String(target.values[ftMvpCol_(dm,'LOCAL_ENTREGA')]||'')].filter(Boolean).join(' — ');
   parts.getRange(part.row,ftMvpCol_(pm,'DESTINO_OPERACAO_ID')+1).setValue(destinoId);parts.getRange(part.row,ftMvpCol_(pm,'DESTINO_OPERACAO_NOME')+1).setValue(name);
-  if(typeof FT_AUTO_READ_==='function'&&typeof FT_AUTO_WRITE_==='function'){
+  if(pendingOffer&&typeof FT_AUTO_READ_==='function'&&typeof FT_AUTO_WRITE_==='function'){
    var queues=FT_AUTO_READ_(),q=queues[opId];
    if(q&&Array.isArray(q.destinos)){q.destinos.forEach(function(g){g.pendentes=(g.pendentes||[]).filter(function(id){return String(id)!==ofertaId;});});var group=q.destinos.find(function(g){return String(g.id)===destinoId;});if(group){group.pendentes=group.pendentes||[];group.pendentes.push(ofertaId);}FT_AUTO_WRITE_(queues);}
   }
   if(typeof FT_CONV_appendEvent_==='function')FT_CONV_appendEvent_({tipo:'DESTINO_CONVOCACAO_ALTERADO',operacaoId:opId,motoristaId:part.values[ftMvpCol_(pm,'MOTORISTA_ID')],conjuntoId:part.values[ftMvpCol_(pm,'CONJUNTO_ID')],anterior:oldDestinationId,nova:destinoId,motivo:motivo,autor:session.login||'ADMIN',ofertaId:ofertaId});
   _ftMvpAuditSafe_(session,'ALTERAR_DESTINO_CONVOCADO',opId,'Oferta '+ofertaId+'; novo destino '+name+'. '+motivo);
-  return {ok:true,ofertaId:ofertaId,destinoId:destinoId,destinoNome:name,message:'Destino alterado. A convocação continua pendente e aguardando aceite do motorista.'};
+  return {ok:true,ofertaId:ofertaId,destinoId:destinoId,destinoNome:name,message:initialDestinationAssignment?'Primeiro destino definido. A confirmação e a participação do motorista foram preservadas.':'Destino alterado. A convocação continua pendente e aguardando aceite do motorista.'};
  }finally{lock.releaseLock();}
 }
 
