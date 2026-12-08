@@ -698,7 +698,7 @@
       currentUser={...currentUser,...(data.user||{}),perfil:'MOTORISTA',motoristaId:data.motoristaId||currentUser?.motoristaId};
       paintNav();
       const host=document.getElementById('content');
-      if(host&&currentPage==='portalMotorista')host.innerHTML=renderPortalMotorista();
+      const receiptInUse=!!(host&&host.querySelector('.portal-receipt-area .is-open, .portal-receipt-area .is-loading'));\n      if(host&&currentPage==='portalMotorista'&&!receiptInUse)host.innerHTML=renderPortalMotorista();
       console.info('FT_PORTAL_ATUALIZADO',JSON.stringify({ofertas:data.ofertas.length,diagnostico:data.diagnosticoVinculo||{}}));
       if(!silencioso)toast('Ofertas atualizadas.');
     }).withFailureHandler(e=>{
@@ -716,13 +716,15 @@
     if(host.dataset.loaded==='1'){host.classList.toggle('is-open');return;}
     const offer=(dashboard?.ofertas||[]).find(o=>String(o.id)===String(participacaoId)&&String(o.operacaoId)===String(operacaoId));
     if(!offer){host.innerHTML='<div class="notice">Não foi possível localizar sua participação. Atualize o portal.</div>';return;}
+    host.classList.add('is-loading');
     host.innerHTML='<div class="empty">Carregando seu destino designado…</div>';
     google.script.run.withSuccessHandler(destinos=>{
+      host.classList.remove('is-loading');
       const destino=(destinos||[]).find(d=>String(d.id)===String(offer.destinoOperacaoId||''));
-      if(!destino){host.innerHTML='<div class="notice">Seu destino ainda não está definido nesta operação. Avise o administrador antes de enviar o ticket.</div>';return;}
+      if(!destino){host.dataset.loaded='1';host.classList.add('is-open');host.innerHTML='<div class="notice">Seu destino ainda não está definido nesta operação. Avise o administrador antes de enviar o ticket.</div>';return;}
       host.dataset.loaded='1';host.classList.add('is-open');
       host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>Tipo de comprovante</label><select name="tipoRecibo" required><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="document.getElementById(\'receipt-camera-'+esc(participacaoId)+'\').click()">📷 Tirar foto agora</button><button class="btn btn-secondary" type="button" onclick="document.getElementById(\'receipt-gallery-'+esc(participacaoId)+'\').click()">Escolher da galeria</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><input id="receipt-gallery-'+esc(participacaoId)+'" type="file" accept="image/*" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Confira os dados antes de confirmar.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
-    }).withFailureHandler(e=>{host.innerHTML='<div class="notice">'+esc(e.message||'Não foi possível consultar o destino.')+'</div>';}).listarDestinosPortalMotoristaFullTime(authToken,operacaoId,participacaoId);
+    }).withFailureHandler(e=>{host.classList.remove('is-loading');host.classList.add('is-open');host.innerHTML='<div class="notice">'+esc(e.message||'Não foi possível consultar o destino.')+'</div>';}).listarDestinosPortalMotoristaFullTime(authToken,operacaoId,participacaoId);
   }
   function prepararFotoReciboPortal(fileInput,participacaoId,operacaoId){
     const selectedFile = fileInput && fileInput.files && fileInput.files.length ? fileInput.files.item(0) : null;
