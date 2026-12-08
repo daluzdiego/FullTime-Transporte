@@ -1,6 +1,9 @@
 name: Full Time — homologação Apps Script
 
 on:
+  push:
+    branches:
+      - release/entrega-sexta-20261207
   workflow_dispatch:
 
 permissions:
