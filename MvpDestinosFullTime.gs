@@ -127,12 +127,19 @@ function FT_alterarDestinoConvocadoFullTime(token,ofertaId,destinoId,motivo){
   var target=drows.find(function(r){return String(r.values[ftMvpCol_(dm,'ID')])===destinoId&&String(r.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
   if(!target)throw new Error('O destino selecionado não pertence a esta operação.');
   var quota=Number(target.values[ftMvpCol_(dm,'MOTORISTAS_NECESSARIOS')]||0);
-  if(!Number.isInteger(quota)||quota<1)throw new Error('Este destino ainda não possui vagas definidas no planejamento da escala.');
+  if(!Number.isInteger(quota)||quota<0)throw new Error('A quantidade de vagas deste destino está inválida.');
   var occupied=prows.filter(function(r){
    if(r.row===part.row||String(r.values[ftMvpCol_(pm,'OPERACAO_ID')])!==opId||String(r.values[ftMvpCol_(pm,'DESTINO_OPERACAO_ID')]||'')!==destinoId)return false;
    return ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','EM_OPERACAO'].includes(String(r.values[ftMvpCol_(pm,'STATUS_PARTICIPACAO')]||'').toUpperCase());
   }).length;
-  if(occupied>=quota)throw new Error('O destino já atingiu as '+quota+' vaga(s) planejadas. Aumente a quantidade de motoristas desse destino antes de transferir.');
+  if(initialDestinationAssignment&&occupied>=quota){
+   quota=occupied+1;
+   dest.getRange(target.row,ftMvpCol_(dm,'MOTORISTAS_NECESSARIOS')+1).setValue(quota);
+  }else if(quota<1){
+   throw new Error('Este destino ainda não possui vagas definidas no planejamento da escala.');
+  }else if(occupied>=quota){
+   throw new Error('O destino já atingiu as '+quota+' vaga(s) planejadas. Aumente a quantidade de motoristas desse destino antes de transferir.');
+  }
   var name=[String(target.values[ftMvpCol_(dm,'CLIENTE_DESTINO')]||''),String(target.values[ftMvpCol_(dm,'LOCAL_ENTREGA')]||'')].filter(Boolean).join(' — ');
   parts.getRange(part.row,ftMvpCol_(pm,'DESTINO_OPERACAO_ID')+1).setValue(destinoId);parts.getRange(part.row,ftMvpCol_(pm,'DESTINO_OPERACAO_NOME')+1).setValue(name);
   if(pendingOffer&&typeof FT_AUTO_READ_==='function'&&typeof FT_AUTO_WRITE_==='function'){
