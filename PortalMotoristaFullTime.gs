@@ -15,6 +15,20 @@ function FT_MOTORISTA_headerMap_(sh) {
   return map;
 }
 
+/**
+ * Converte valores retornados ao navegador para tipos aceitos pelo google.script.run.
+ * Objetos Date não podem atravessar o limite Apps Script -> navegador.
+ */
+function FT_MOTORISTA_serializarValor_(value) {
+  if (value instanceof Date) {
+    if (!isFinite(value.getTime())) return '';
+    return Utilities.formatDate(value, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
+  }
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+  return String(value);
+}
+
 function obterPortalMotoristaFullTime(token) {
   const session=obterSessao_(token), motoristaId=exigirMotorista_(session);
   const parts=getSheet_('PARTICIPACAO_OPERACOES');
@@ -31,11 +45,11 @@ function obterPortalMotoristaFullTime(token) {
   const opsSheet=getSheet_('OPERACOES'), omap=FT_MOTORISTA_headerMap_(opsSheet), opRows=opsSheet.getDataRange().getValues();
   const ops={};
   opRows.slice(1).forEach(r=>{ops[String(r[omap.ID]||'')]={
-    id:String(r[omap.ID]||''),status:String(r[omap.STATUS]||''),data:r[omap.DATA_OPERACAO]||'',
+    id:String(r[omap.ID]||''),status:String(r[omap.STATUS]||''),data:FT_MOTORISTA_serializarValor_(r[omap.DATA_OPERACAO]),
     cliente:String(r[omap.CLIENTE]||''),nome:String(r[omap.NOME_OPERACAO]||''),
     origem:String(r[omap.ORIGEM]||''),destino:String(r[omap.DESTINO]||''),
     produto:String(r[omap.PRODUTO_SERVICO]||''),distanciaKm:r[omap.DISTANCIA_KM]||'',
-    dataEntrega:r[omap.DATA_ENTREGA]||'',janelaInicio:r[omap.JANELA_INICIO]||'',janelaFim:r[omap.JANELA_FIM]||'',
+    dataEntrega:FT_MOTORISTA_serializarValor_(r[omap.DATA_ENTREGA]),janelaInicio:FT_MOTORISTA_serializarValor_(r[omap.JANELA_INICIO]),janelaFim:FT_MOTORISTA_serializarValor_(r[omap.JANELA_FIM]),
     tempoEstimadoHoras:r[omap.TEMPO_ESTIMADO_HORAS]||'',volume:Number(r[omap.VOLUME_TOTAL_TONELADAS]||0)
   };});
   const now=Date.now(), offers=own.map(r=>{
@@ -48,8 +62,8 @@ function obterPortalMotoristaFullTime(token) {
     if(status==='OFERTADA'&&scheduleChanged)status='CANCELADA_REPROGRAMACAO';
     else if(status==='OFERTADA'&&(!isFinite(expires.getTime())||expires.getTime()<=now))status='NAO_RESPONDEU';
     return {
-      id:String(r[pmap.ID]||''),status:status,ofertadaEm:r[pmap.OFERTADA_EM]||r[pmap.CRIADO_EM]||'',
-      expiraEm:r[pmap.EXPIRA_EM]||'',expirada:status==='NAO_RESPONDEU'||status==='EXPIRADA',agendaAlterada:status==='CANCELADA_REPROGRAMACAO',
+      id:String(r[pmap.ID]||''),status:status,ofertadaEm:FT_MOTORISTA_serializarValor_(r[pmap.OFERTADA_EM]||r[pmap.CRIADO_EM]),
+      expiraEm:FT_MOTORISTA_serializarValor_(r[pmap.EXPIRA_EM]),expirada:status==='NAO_RESPONDEU'||status==='EXPIRADA',agendaAlterada:status==='CANCELADA_REPROGRAMACAO',
       observacoes:String((pmap.OBSERVACOES_OFERTA!==undefined?r[pmap.OBSERVACOES_OFERTA]:'')||r[pmap.MOTIVO]||''),
       destinoOperacaoId:String(pmap.DESTINO_OPERACAO_ID!==undefined?r[pmap.DESTINO_OPERACAO_ID]||'':''),destinoOperacaoNome:String(pmap.DESTINO_OPERACAO_NOME!==undefined?r[pmap.DESTINO_OPERACAO_NOME]||'':''),
       operacao:op,conjuntoId:String(r[pmap.CONJUNTO_ID]||'')
