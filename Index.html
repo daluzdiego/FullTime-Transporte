@@ -698,7 +698,8 @@
       currentUser={...currentUser,...(data.user||{}),perfil:'MOTORISTA',motoristaId:data.motoristaId||currentUser?.motoristaId};
       paintNav();
       const host=document.getElementById('content');
-      const receiptInUse=!!(host&&host.querySelector('.portal-receipt-area .is-open, .portal-receipt-area .is-loading'));\n      if(host&&currentPage==='portalMotorista'&&!receiptInUse)host.innerHTML=renderPortalMotorista();
+      const receiptInUse=!!(host&&host.querySelector('.portal-receipt-area .is-open, .portal-receipt-area .is-loading'));
+      if(host&&currentPage==='portalMotorista'&&!receiptInUse)host.innerHTML=renderPortalMotorista();
       console.info('FT_PORTAL_ATUALIZADO',JSON.stringify({ofertas:data.ofertas.length,diagnostico:data.diagnosticoVinculo||{}}));
       if(!silencioso)toast('Ofertas atualizadas.');
     }).withFailureHandler(e=>{
