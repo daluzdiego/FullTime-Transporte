@@ -1504,6 +1504,12 @@
       .withFailureHandler(err=>{if(host)host.innerHTML='<div class="notice error">'+esc(err.message||'Não foi possível carregar os destinos da equipe.')+'</div>';})
       .listarDestinosOperacaoFullTime(authToken,id);
   }
+  async function criarDestinoPrincipalOperacaoUI(id){
+    if(!await uiConfirm('Esta operação ainda não possui destinos cadastrados. O sistema criará um único destino usando o destino principal e o volume já registrados na operação, sem alterar os dados da operação nem os motoristas.',{title:'Criar destino principal',ok:'Criar destino'}))return;
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Destino principal cadastrado.');renderEquipeOperacao(id);})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível criar o destino principal.',true))
+      .FT_criarDestinoPrincipalOperacaoFullTime(authToken,id);
+  }
   function renderEquipeOperacaoComDestinos(id,destinations){
     const host=document.getElementById('op-equipe-'+id);if(!host)return;
     const parts=(dashboard?.participacoesOperacoes||[]).filter(p=>String(p.campos?.[0]||'')===String(id));
@@ -1527,7 +1533,8 @@
     }).join('')+'</tbody></table></div><p class="muted small">O destino e o conjunto só podem ser alterados antes do aceite. Após a confirmação, o vínculo fica protegido e não pode ser removido nem substituído.</p>':'<div class="ops-empty-state">Nenhum conjunto foi designado para esta operação ainda.</div>';
     const addOptions=candidates.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.driverName||x.id)+' · '+esc(x.id)+'</option>').join('');
     const addPanel='<div class="ops-tab-intro"><div><h3>Adicionar convocado manualmente</h3><p>Escolha um conjunto elegível e um destino com vagas disponíveis. A oferta precisará de aceite.</p></div><select id="add-destino-'+esc(id)+'"><option value="">Selecionar destino com vaga</option>'+destinationOptions+'</select><select id="add-conjunto-'+esc(id)+'"><option value="">Selecionar conjunto elegível</option>'+addOptions+'</select><button class="btn btn-primary" type="button" '+(candidates.length&&destinationOptions?'':'disabled')+' onclick="adicionarConvocadoManualUI(\''+esc(id)+'\')">＋ Adicionar convocado</button></div>';
-    host.insertAdjacentHTML('afterbegin',addPanel);
+    if(!destinations.length)host.insertAdjacentHTML('afterbegin','<div class="notice">Esta operação ainda não possui destinos cadastrados. <button class="btn btn-secondary" type="button" onclick="criarDestinoPrincipalOperacaoUI(\\''+esc(id)+'\\')">＋ Criar destino principal da operação</button></div>');
+     host.insertAdjacentHTML('afterbegin',addPanel);
   }
   async function alterarDestinoConvocadoUI(operacaoId,ofertaId,assignmentMode){
     const destinoId=String(document.getElementById('destination-offer-'+ofertaId)?.value||'').trim();
