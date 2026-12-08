@@ -69,55 +69,164 @@ function ftRegistrarReciboViagemCore_(token,data){
   if(['CARREGAMENTO','DESCARGA'].indexOf(type)<0)throw new Error('Tipo de comprovante inválido. Use apenas carregamento ou descarga.');
   if(['image/jpeg','image/png','image/webp'].indexOf(mime)<0)throw new Error('Envie uma foto JPG, PNG ou WEBP.');
   if(!base64||base64.length>11500000)throw new Error('A imagem está vazia ou excede o limite permitido.');
-  var lock=LockService.getScriptLock();lock.waitLock(20000);
+
+  var lock=LockService.getScriptLock();
+  lock.waitLock(10000);
   try{
-    var opSh=getSheet_('OPERACOES'),opGrid=opSh.getDataRange().getValues(),oh=(opGrid[0]||[]).map(function(v){return String(v||'').trim().toUpperCase();}),oi={};
+    var opSh=getSheet_('OPERACOES'),opGrid=opSh.getDataRange().getValues();
+    var oh=(opGrid[0]||[]).map(function(v){return String(v||'').trim().toUpperCase();}),oi={};
     oh.forEach(function(v,i){if(v&&oi[v]===undefined)oi[v]=i;});
     var op=opGrid.slice(1).find(function(r){return String(r[oi.ID]||'')===opId;});
     if(!op)throw new Error('Operação não encontrada.');
     if(['ABERTA','EM_ANDAMENTO'].indexOf(String(op[oi.STATUS]||'').toUpperCase())<0)throw new Error('A operação não aceita novos comprovantes neste status.');
+
     var parts=getSheet_('PARTICIPACAO_OPERACOES'),pm=ftTicketMap_(parts),pRows=parts.getDataRange().getValues();
     var part=pRows.slice(1).find(function(r){return String(r[pm.ID]||'')===partId&&String(r[pm.OPERACAO_ID]||'')===opId;});
     if(!part)throw new Error('A participação não pertence a esta operação.');
     var pStatus=String(part[pm.STATUS_PARTICIPACAO]||'').toUpperCase();
     if(['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].indexOf(pStatus)<0)throw new Error('O motorista precisa ter aceitado a convocação para anexar comprovantes.');
     if(!isAdmin&&String(part[pm.MOTORISTA_ID]||'')!==motoristaId)throw new Error('Você só pode enviar comprovantes da sua própria participação.');
+
     var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID'),destId='',linkedLoadId='';
     if(!dbId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');
     var registry=SpreadsheetApp.openById(dbId),ticketSheet=ftTicketSheet_(),ticketMap=ftTicketMap_(ticketSheet);
     if(type==='DESCARGA'){
-      // Descarga sempre herda o destino do carregamento pendente, nunca o destino ativo mais recente.
       var linkedLoad=ftTicketResolvePendingLoadForUnload_(ticketSheet,ticketMap,opId,partId,data.carregamentoId,data.destinoId);
       linkedLoadId=linkedLoad.id;destId=linkedLoad.destinoId;
     }else if(!isAdmin){
-       // Branch atual: o destino autorizado está gravado na própria participação da convocação.
-       // Não depende da guia histórica ALOCACAO_DESTINOS.
-       var assignedDestIndex=pm.DESTINO_OPERACAO_ID;
-       destId=assignedDestIndex!==undefined?String(part[assignedDestIndex]||'').trim():'';
-       if(!destId)throw new Error('Sua participação ainda não possui destino designado. Solicite ao administrador que conclua o planejamento da escala.');
-     }else{destId=String(data.destinoId||'').trim();if(!destId)throw new Error('O administrador deve informar o destino.');}
+      var assignedDestIndex=pm.DESTINO_OPERACAO_ID;
+      destId=assignedDestIndex!==undefined?String(part[assignedDestIndex]||'').trim():'';
+      if(!destId)throw new Error('Sua participação ainda não possui destino designado. Solicite ao administrador que conclua o planejamento da escala.');
+    }else{
+      destId=String(data.destinoId||'').trim();
+      if(!destId)throw new Error('O administrador deve informar o destino.');
+    }
     var destSh=registry.getSheetByName('DESTINOS_OPERACAO');
     if(!destSh)throw new Error('A guia DESTINOS_OPERACAO não está preparada.');
     var dm=ftTicketMap_(destSh),dr=destSh.getDataRange().getValues();
     var dest=dr.slice(1).find(function(r){return String(r[dm.ID]||'')===destId&&String(r[dm.OPERACAO_ID]||'')===opId;});
     if(!dest)throw new Error('O destino associado à participação não pertence a esta operação.');
-    var bytes=Utilities.base64Decode(base64),blob=Utilities.newBlob(bytes,mime,name),folder=ftTicketFolder_(),file=folder.createFile(blob);
-    var sh=ftTicketSheet_(),map=ftTicketMap_(sh),now=new Date(),id=Utilities.getUuid(),row=new Array(sh.getLastColumn()).fill('');
-    var values={ID:id,RECEBIDO_EM:now,WHATSAPP_MESSAGE_ID:'',REMETENTE:isAdmin?'PAINEL_ADMIN':'PORTAL_MOTORISTA',MOTORISTA_ID:part[pm.MOTORISTA_ID],OPERACAO_ID:opId,TIPO_RECIBO:type,MEDIA_ID:'',DRIVE_FILE_ID:file.getId(),DRIVE_URL:file.getUrl(),NOME_ARQUIVO:file.getName(),MIME_TYPE:mime,STATUS:'AGUARDANDO_ANALISE_IA',DESTINO_ID:destId,PARTICIPACAO_ID:partId,OBSERVACOES:note,RETENCAO_ATE:'',METADADOS:JSON.stringify({origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),carregamentoVinculadoId:linkedLoadId||'',iaStatus:'AGUARDANDO'})};
-    Object.keys(values).forEach(function(k){if(map[k]!==undefined)row[map[k]]=values[k];});sh.appendRow(row);var rowNumber=sh.getLastRow();
-    var ai={status:'PENDENTE',mensagem:'A foto foi salva. Configure FT_GEMINI_API_KEY nas propriedades do projeto para ativar a leitura automática.'};
-    try{
-      ai=FT_analisarReciboComIA_(bytes,mime);
-      var meta={origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),carregamentoVinculadoId:linkedLoadId||'',iaStatus:ai.status,iaDados:ai.dados||null,iaErro:ai.erro||''};
-      if(map.METADADOS!==undefined)sh.getRange(rowNumber,map.METADADOS+1).setValue(JSON.stringify(meta));
-      if(map.STATUS!==undefined)sh.getRange(rowNumber,map.STATUS+1).setValue(ai.status==='ANALISADO'?'AGUARDANDO_CONFERENCIA':'AGUARDANDO_ANALISE_IA');
-    }catch(aiError){
-      ai={status:'ERRO',mensagem:'A foto foi armazenada, mas a análise por IA falhou: '+String(aiError&&aiError.message||aiError)};
-      if(map.METADADOS!==undefined)sh.getRange(rowNumber,map.METADADOS+1).setValue(JSON.stringify({origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',registradoPor:session.login||motoristaId,destino:String(dest[dm.CLIENTE_DESTINO]||''),carregamentoVinculadoId:linkedLoadId||'',iaStatus:'ERRO',iaErro:ai.mensagem}));
+
+    var bytes=Utilities.base64Decode(base64),blob=Utilities.newBlob(bytes,mime,name);
+    var folder=ftTicketFolder_(),file=folder.createFile(blob);
+    var sh=ticketSheet,map=ticketMap,now=new Date(),id=Utilities.getUuid(),row=new Array(sh.getLastColumn()).fill('');
+    var initialMeta={
+      origem:isAdmin?'CAPTURA_PAINEL':'PORTAL_MOTORISTA',
+      registradoPor:session.login||motoristaId,
+      destino:String(dest[dm.CLIENTE_DESTINO]||''),
+      carregamentoVinculadoId:linkedLoadId||'',
+      iaStatus:'AGUARDANDO',
+      tipoSelecionado:type
+    };
+    var values={
+      ID:id,RECEBIDO_EM:now,WHATSAPP_MESSAGE_ID:'',REMETENTE:isAdmin?'PAINEL_ADMIN':'PORTAL_MOTORISTA',
+      MOTORISTA_ID:part[pm.MOTORISTA_ID],OPERACAO_ID:opId,TIPO_RECIBO:type,MEDIA_ID:'',
+      DRIVE_FILE_ID:file.getId(),DRIVE_URL:file.getUrl(),NOME_ARQUIVO:file.getName(),MIME_TYPE:mime,
+      STATUS:'AGUARDANDO_ANALISE_IA',DESTINO_ID:destId,PARTICIPACAO_ID:partId,
+      OBSERVACOES:note,RETENCAO_ATE:'',METADADOS:JSON.stringify(initialMeta)
+    };
+    Object.keys(values).forEach(function(k){if(map[k]!==undefined)row[map[k]]=values[k];});
+    sh.appendRow(row);
+    if(typeof auditar_==='function')auditar_(session,'RECIBO_VIAGEM_ANEXADO','OPERACAO',opId,'Comprovante '+id+'; tipo selecionado='+type+'; destino='+destId+'; participação='+partId+'; OCR será processado fora do bloqueio.');
+    return {
+      ok:true,id:id,url:file.getUrl(),nome:file.getName(),
+      status:'AGUARDANDO_ANALISE_IA',
+      tipoRecibo:type,
+      message:'Foto recebida e vinculada à viagem. A leitura automática será iniciada agora.'
+    };
+  }finally{
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Executa OCR depois que o upload já foi concluído.
+ * A chamada à Gemini ocorre fora do ScriptLock para não bloquear outras ações.
+ */
+function analisarReciboPortalMotoristaV2(token,reciboId){
+  var session=obterSessao_(token);
+  var ticket=ftTicketOwnedRow_(session,reciboId);
+  var sh=ticket.sheet,map=ticket.map,row=ticket.row,rn=ticket.rowNumber;
+  var currentMeta=ftTicketJsonMeta_(row,map);
+  if(currentMeta.iaDados&&String(row[map.STATUS]||'')==='AGUARDANDO_CONFERENCIA'){
+    return {ok:true,id:reciboId,tipoRecibo:String(row[map.TIPO_RECIBO]||''),analiseIA:{status:'ANALISADO',dados:currentMeta.iaDados,mensagem:'Leitura já concluída.'}};
+  }
+  var lock=LockService.getScriptLock();
+  lock.waitLock(10000);
+  try{
+    var fresh=ftTicketOwnedRow_(session,reciboId),freshMeta=ftTicketJsonMeta_(fresh.row,fresh.map);
+    if(freshMeta.iaDados&&String(fresh.row[fresh.map.STATUS]||'')==='AGUARDANDO_CONFERENCIA'){
+      return {ok:true,id:reciboId,tipoRecibo:String(fresh.row[fresh.map.TIPO_RECIBO]||''),analiseIA:{status:'ANALISADO',dados:freshMeta.iaDados,mensagem:'Leitura já concluída.'}};
     }
-    if(typeof auditar_==='function')auditar_(session,'RECIBO_VIAGEM_ANEXADO','OPERACAO',opId,'Comprovante '+id+'; tipo='+type+'; destino automático='+destId+'; participação='+partId+'; IA='+ai.status);
-    return {ok:true,id:id,url:file.getUrl(),nome:file.getName(),status:'AGUARDANDO_CONFERENCIA',analiseIA:ai,message:ai.status==='ANALISADO'?'Comprovante recebido e analisado pela IA. Confira os dados extraídos.':'Foto armazenada e vinculada ao seu destino. '+(ai.mensagem||'')};
-  }finally{lock.releaseLock();}
+    var started=Date.parse(String(freshMeta.analiseIniciadaEm||''));
+    if(String(fresh.row[fresh.map.STATUS]||'')==='ANALISANDO_IA'&&isFinite(started)&&Date.now()-started<180000){
+      return {ok:true,id:reciboId,tipoRecibo:String(fresh.row[fresh.map.TIPO_RECIBO]||''),analiseIA:{status:'PROCESSANDO',mensagem:'A leitura deste ticket já está em andamento.'}};
+    }
+    freshMeta.iaStatus='PROCESSANDO';
+    freshMeta.analiseIniciadaEm=new Date().toISOString();
+    ftTicketSaveMeta_(fresh.sheet,fresh.rowNumber,fresh.map,freshMeta);
+    fresh.sheet.getRange(fresh.rowNumber,fresh.map.STATUS+1).setValue('ANALISANDO_IA');
+    row=fresh.row;map=fresh.map;sh=fresh.sheet;rn=fresh.rowNumber;
+  }finally{
+    lock.releaseLock();
+  }
+
+  var ai;
+  try{
+    var fileId=String(row[map.DRIVE_FILE_ID]||'');
+    if(!fileId)throw new Error('O arquivo original do comprovante não está vinculado.');
+    var blob=DriveApp.getFileById(fileId).getBlob();
+    ai=FT_analisarReciboComIA_(blob.getBytes(),String(row[map.MIME_TYPE]||blob.getContentType()||'image/jpeg'));
+  }catch(error){
+    ai={status:'ERRO',mensagem:'A foto foi salva, mas a leitura automática falhou: '+String(error&&error.message||error)};
+  }
+
+  lock.waitLock(10000);
+  try{
+    var latest=ftTicketOwnedRow_(session,reciboId),latestMeta=ftTicketJsonMeta_(latest.row,latest.map);
+    if(latestMeta.iaDados&&String(latest.row[latest.map.STATUS]||'')==='AGUARDANDO_CONFERENCIA'){
+      return {ok:true,id:reciboId,tipoRecibo:String(latest.row[latest.map.TIPO_RECIBO]||''),analiseIA:{status:'ANALISADO',dados:latestMeta.iaDados,mensagem:'Leitura já concluída.'}};
+    }
+    latestMeta.iaStatus=ai.status;
+    latestMeta.iaDados=ai.dados||null;
+    latestMeta.iaErro=ai.erro||((ai.status==='ERRO'||ai.status==='PENDENTE')?String(ai.mensagem||''):'');
+    latestMeta.analiseConcluidaEm=new Date().toISOString();
+    ftTicketSaveMeta_(latest.sheet,latest.rowNumber,latest.map,latestMeta);
+    latest.sheet.getRange(latest.rowNumber,latest.map.STATUS+1).setValue(ai.status==='ANALISADO'?'AGUARDANDO_CONFERENCIA':'AGUARDANDO_ANALISE_IA');
+    if(typeof auditar_==='function')auditar_(session,'RECIBO_VIAGEM_ANALISADO','OPERACAO',String(latest.row[latest.map.OPERACAO_ID]||''),'Comprovante '+reciboId+'; IA='+ai.status+'; tipo identificado='+String((ai.dados||{}).tipo_documento||''));
+    return {ok:true,id:reciboId,tipoRecibo:String(latest.row[latest.map.TIPO_RECIBO]||''),analiseIA:ai};
+  }finally{
+    lock.releaseLock();
+  }
+}
+
+/** Corrige o tipo selecionado somente após leitura da IA e antes de qualquer contabilização. */
+function corrigirTipoReciboViagemFullTime(token,reciboId,tipoCorrigido){
+  var session=obterSessao_(token),tipo=String(tipoCorrigido||'').trim().toUpperCase();
+  if(['CARREGAMENTO','DESCARGA'].indexOf(tipo)<0)throw new Error('Tipo corrigido inválido.');
+  var lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{
+    var ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map,row=ticket.row,rn=ticket.rowNumber;
+    var meta=ftTicketJsonMeta_(row,map),ai=meta.iaDados||{};
+    if(meta.contabilizacaoPeso==='CONFIRMADA'||meta.viagemValidada==='SIM')throw new Error('Este comprovante já foi contabilizado/validado e não pode ter o tipo alterado por este fluxo.');
+    if(String(row[map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA'||!meta.iaDados)throw new Error('A leitura da IA precisa estar concluída antes de corrigir o tipo.');
+    var detected=String(ai.tipo_documento||'').trim().toUpperCase();
+    if(detected!==tipo)throw new Error('O tipo escolhido não corresponde à classificação atual da IA. Refaça a leitura ou solicite revisão administrativa.');
+    var previous=String(row[map.TIPO_RECIBO]||'').toUpperCase();
+    if(previous!==tipo){
+      meta.tipoSelecionadoOriginal=meta.tipoSelecionadoOriginal||previous;
+      meta.tipoCorrigidoDe=previous;
+      meta.tipoCorrigidoPara=tipo;
+      meta.tipoCorrigidoAutomaticamentePorIA=true;
+      meta.tipoCorrigidoEm=new Date().toISOString();
+      sh.getRange(rn,map.TIPO_RECIBO+1).setValue(tipo);
+      ftTicketSaveMeta_(sh,rn,map,meta);
+      if(typeof auditar_==='function')auditar_(session,'RECIBO_TIPO_CORRIGIDO_PELA_IA','OPERACAO',String(row[map.OPERACAO_ID]||''),'Comprovante '+reciboId+'; '+previous+' → '+tipo+'; confirmação humana ainda obrigatória.');
+    }
+    return {ok:true,id:reciboId,tipoRecibo:tipo,message:'Tipo do comprovante corrigido para '+tipo+'. Confira os dados antes de confirmar.'};
+  }finally{
+    lock.releaseLock();
+  }
 }
 
 
@@ -159,14 +268,13 @@ function FT_analisarReciboComIA_(bytes,mime){
   var models=[primary];
   if(fallback && fallback!==primary)models.push(fallback);
 
-  var prompt='Você é especialista em leitura de tickets rodoviários de pesagem, carregamento e descarga no Brasil. Leia a imagem inteira, inclusive textos pequenos, placas, datas, número do ticket, tara, peso bruto e líquido. Extraia somente informações visíveis, nunca invente nem complete por suposição. Classifique tipo_documento exclusivamente como CARREGAMENTO ou DESCARGA. Responda somente JSON válido com as chaves: tipo_documento, emissor, cnpj_emissor, numero_documento, data_hora, placa_veiculo, motorista, produto, peso_bruto_kg, tara_kg, peso_liquido_kg, unidade_peso, origem, destino_impresso, observacoes_visiveis, texto_extraido, confianca_geral (0 a 1), campos_duvidosos (array), precisa_complemento (boolean), motivo_complemento. Use null para campo ausente ou ilegível; preserve números como impressos. Marque precisa_complemento=true somente se houver dado essencial ilegível ou dúvida relevante. Não confunda volume total da operação com peso desta viagem e não altere o destino cadastrado com base no texto impresso.';
+  var prompt='Você é especialista em leitura de tickets rodoviários de pesagem, carregamento e descarga no Brasil. Leia a imagem inteira, inclusive textos pequenos, placas, datas, número do ticket, tara, peso bruto e líquido. Extraia somente informações visíveis, nunca invente nem complete por suposição. Classifique tipo_documento exclusivamente como CARREGAMENTO ou DESCARGA. Responda somente JSON válido com as chaves: tipo_documento, emissor, cnpj_emissor, numero_documento, data_hora, placa_veiculo, motorista, produto, peso_bruto_kg, tara_kg, peso_liquido_kg, unidade_peso, origem, destino_impresso, observacoes_visiveis, texto_extraido, confianca_geral (0 a 1), campos_duvidosos (array), precisa_complemento (boolean), motivo_complemento. Use null para campo ausente ou ilegível. Retorne todos os pesos como strings, preservando exatamente os separadores impressos (ex.: 45.380 kg deve ser peso_bruto_kg="45.380", 29.960 kg deve ser peso_liquido_kg="29.960"); nunca converta esses campos para número JSON nem remova separadores. Marque precisa_complemento=true somente se houver dado essencial ilegível ou dúvida relevante. Não confunda volume total da operação com peso desta viagem e não altere o destino cadastrado com base no texto impresso.';
   var payload={contents:[{parts:[{text:prompt},{inlineData:{mimeType:mime,data:Utilities.base64Encode(bytes)}}]}],generationConfig:{temperature:0,responseMimeType:'application/json'}};
   var lastError=null,attempt=0;
-  for(var modelIndex=0;modelIndex<models.length && attempt<3;modelIndex++){
+  for(var modelIndex=0;modelIndex<models.length && attempt<2;modelIndex++){
     var model=models[modelIndex];
-    var maxForModel=modelIndex===0?2:1;
-    for(var localAttempt=0;localAttempt<maxForModel && attempt<3;localAttempt++){
-      if(attempt>0)Utilities.sleep(attempt===1?1000:2000);
+    var maxForModel=1;
+    for(var localAttempt=0;localAttempt<maxForModel && attempt<2;localAttempt++){
       attempt++;
       var endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(apiKey);
       var response;
@@ -344,14 +452,70 @@ function ftTicketNumber_(d){
   var raw=d&&d.numero_documento!=null?String(d.numero_documento).trim():'';
   return raw.replace(/\s+/g,'').toUpperCase();
 }
+function ftTicketParseBrazilianWeightNumber_(raw){
+  if(typeof raw==='number')return raw;
+  var text=String(raw==null?'':raw).trim().replace(/\u00a0/g,'').replace(/\s/g,'');
+  text=text.replace(/[^0-9,.-]/g,'');
+  if(!text||text==='-'||text==='.'||text===',')return NaN;
+  var negative=text.charAt(0)==='-';
+  text=text.replace(/-/g,'');
+  var comma=text.lastIndexOf(','),dot=text.lastIndexOf('.');
+  if(comma>=0&&dot>=0){
+    var decimalIsComma=comma>dot;
+    if(decimalIsComma)text=text.replace(/\./g,'').replace(',','.');
+    else text=text.replace(/,/g,'');
+  }else if(comma>=0){
+    var commaParts=text.split(',');
+    if(commaParts.length>2&&commaParts.slice(1).every(function(p){return p.length===3;})){
+      text=commaParts.join('');
+    }else{
+      var lastComma=text.lastIndexOf(',');
+      text=text.slice(0,lastComma).replace(/,/g,'')+'.'+text.slice(lastComma+1);
+    }
+  }else if(dot>=0){
+    var dotParts=text.split('.');
+    if(dotParts.length>2&&dotParts.slice(1).every(function(p){return p.length===3;})){
+      text=dotParts.join('');
+    }else if(dotParts.length===2&&dotParts[1].length===3){
+      // No padrão brasileiro, um único ponto seguido de três dígitos é separador de milhar.
+      text=dotParts[0]+dotParts[1];
+    }else if(dotParts.length>2){
+      var lastDot=text.lastIndexOf('.');
+      text=text.slice(0,lastDot).replace(/\./g,'')+'.'+text.slice(lastDot+1);
+    }
+  }
+  var value=Number(text);
+  return negative?-value:value;
+}
 function ftTicketWeightTons_(d){
-  var raw=d&&d.peso_liquido_kg!=null?String(d.peso_liquido_kg):'';
-  var normalized=raw.replace(/[^0-9,.-]/g,'');if(normalized.indexOf(',')>=0)normalized=normalized.replace(/\./g,'').replace(',','.');var n=Number(normalized);
+  var raw=d&&d.peso_liquido_kg!=null?d.peso_liquido_kg:'';
+  var n=ftTicketParseBrazilianWeightNumber_(raw);
   if(!(n>0&&isFinite(n)))throw new Error('A IA não identificou um peso líquido válido no ticket.');
   var unit=String(d.unidade_peso||'KG').toUpperCase();
   var tons=(unit.indexOf('TON')>=0||unit==='T')?n:n/1000;
   if(!(tons>0&&tons<1000))throw new Error('Peso líquido fora do intervalo permitido. Confira o ticket.');
   return tons;
+}
+
+/** Teste puro de conversão dos formatos de pesagem usados em tickets brasileiros. */
+function testarConversaoPesoTicketsFullTime(){
+  var cases=[
+    {raw:'29.960',unit:'KG',expected:29.96,label:'milhar com ponto'},
+    {raw:'45.380 kg',unit:'KG',expected:45.38,label:'peso bruto com unidade impressa'},
+    {raw:'12.345,67',unit:'KG',expected:12.34567,label:'milhar e decimal brasileiro'},
+    {raw:'12,5',unit:'KG',expected:0.0125,label:'decimal em kg'},
+    {raw:'29.96',unit:'T',expected:29.96,label:'toneladas decimais'},
+    {raw:29960,unit:'KG',expected:29.96,label:'valor numérico em kg'}
+  ];
+  var results=cases.map(function(c){
+    var actual=ftTicketWeightTons_({peso_liquido_kg:c.raw,unidade_peso:c.unit});
+    return {caso:c.label,esperado:c.expected,obtido:actual,ok:Math.abs(actual-c.expected)<0.0000001};
+  });
+  var failed=results.filter(function(x){return !x.ok;});
+  var result={ok:failed.length===0,testes:results.length,aprovados:results.length-failed.length,reprovados:failed,resultados:results};
+  if(typeof Logger!=='undefined')Logger.log('FT_TESTE_CONVERSAO_PESO_TICKETS '+JSON.stringify(result));
+  if(failed.length)throw new Error('Falha na conversão de peso: '+JSON.stringify(failed));
+  return result;
 }
 function ftTicketOwnedRow_(session,reciboId){
   var sh=ftTicketSheet_(),map=ftTicketMap_(sh),last=sh.getLastRow();
