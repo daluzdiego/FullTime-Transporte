@@ -97,6 +97,29 @@ function ftMvpCreateOperationForSession_(session,data){data=data||{};
 }
 function _ftMvpAuditSafe_(s,a,id,d){try{ftMvpAudit_(s,a,id,d);}catch(e){console.error('Falha na auditoria MVP: '+e.message);}}
 
+/** Cria, sob ação explícita do administrador, o destino único legado da operação. */
+function FT_criarDestinoPrincipalOperacaoFullTime(token,operacaoId){
+ var session=obterSessao_(token);exigirAdmin_(session);
+ operacaoId=ftMvpText_(operacaoId,100);if(!operacaoId)throw new Error('Informe a operação.');
+ var lock=LockService.getScriptLock();lock.waitLock(20000);
+ try{
+  var ops=ftMvpSheet_('OPERACOES'),om=ftMvpMap_(ops),orows=ftMvpReadRows_(ops);
+  var op=orows.find(function(r){return String(r.values[ftMvpCol_(om,'ID')])===operacaoId;});
+  if(!op)throw new Error('Operação não encontrada.');
+  var dest=ftMvpSheet_('DESTINOS_OPERACAO'),dm=ftMvpMap_(dest),rows=ftMvpReadRows_(dest);
+  var existing=rows.find(function(r){return String(r.values[ftMvpCol_(dm,'OPERACAO_ID')])===operacaoId;});
+  if(existing)return {ok:true,id:String(existing.values[ftMvpCol_(dm,'ID')]),jaExistia:true,message:'A operação já possui destino cadastrado. Atualize a equipe.'};
+  var get=function(k){var ix=om[ftMvpNorm_(k)];return ix===undefined?'':op.values[ix];};
+  var local=ftMvpText_(get('DESTINO'),220),volume=ftMvpNum_(get('VOLUME_TOTAL_TONELADAS'));
+  if(!local)throw new Error('A operação não possui destino principal cadastrado. Cadastre o destino antes de atribuir o motorista.');
+  if(!(volume>0))throw new Error('O volume total da operação está inválido.');
+  var id=Utilities.getUuid(),client=ftMvpText_(get('CLIENTE'),160)||ftMvpText_(get('NOME_OPERACAO'),160)||'Destino principal';
+  ftMvpWriteObject_(dest,{ID:id,CRIADO_EM:new Date(),OPERACAO_ID:operacaoId,ORDEM_ENTREGA:1,CLIENTE_DESTINO:client,LOCAL_ENTREGA:local,CIDADE_UF:local,VOLUME_PREVISTO_TONELADAS:volume,VOLUME_ENTREGUE_TONELADAS:0,SALDO_TONELADAS:volume,STATUS:'PENDENTE',MOTORISTAS_NECESSARIOS:1,OBSERVACOES:'Destino principal criado para compatibilidade com operação legada.'});
+  _ftMvpAuditSafe_(session,'CRIAR_DESTINO_PRINCIPAL_LEGADO',operacaoId,'Destino '+local+'; volume '+volume+' t.');
+  return {ok:true,id:id,jaExistia:false,message:'Destino principal '+local+' cadastrado. Agora já é possível atribuí-lo aos motoristas.'};
+ }finally{lock.releaseLock();}
+}
+
 function listarDestinosOperacaoFullTime(token,operacaoId){
  var s=obterSessao_(token);exigirAdmin_(s);operacaoId=ftMvpText_(operacaoId,100);if(!operacaoId)throw new Error('Informe a operação.');
  var ssId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');if(!ssId)throw new Error('FT_REGISTRY_DATABASE_ID não configurado.');var sh=SpreadsheetApp.openById(ssId).getSheetByName('DESTINOS_OPERACAO');if(!sh)return [];var map=ftMvpMap_(sh),rows=ftMvpReadRows_(sh),get=function(r,k){var i=map[ftMvpNorm_(k)];return i===undefined?'':r.values[i];};
