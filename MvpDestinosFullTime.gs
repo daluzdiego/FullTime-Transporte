@@ -130,7 +130,7 @@ function FT_alterarDestinoConvocadoFullTime(token,ofertaId,destinoId,motivo){
   if(!Number.isInteger(quota)||quota<1)throw new Error('Este destino ainda não possui vagas definidas no planejamento da escala.');
   var occupied=prows.filter(function(r){
    if(r.row===part.row||String(r.values[ftMvpCol_(pm,'OPERACAO_ID')])!==opId||String(r.values[ftMvpCol_(pm,'DESTINO_OPERACAO_ID')]||'')!==destinoId)return false;
-   return ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU'].includes(String(r.values[ftMvpCol_(pm,'STATUS_PARTICIPACAO')]||'').toUpperCase());
+   return ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','EM_OPERACAO'].includes(String(r.values[ftMvpCol_(pm,'STATUS_PARTICIPACAO')]||'').toUpperCase());
   }).length;
   if(occupied>=quota)throw new Error('O destino já atingiu as '+quota+' vaga(s) planejadas. Aumente a quantidade de motoristas desse destino antes de transferir.');
   var name=[String(target.values[ftMvpCol_(dm,'CLIENTE_DESTINO')]||''),String(target.values[ftMvpCol_(dm,'LOCAL_ENTREGA')]||'')].filter(Boolean).join(' — ');
