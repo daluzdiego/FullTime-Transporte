@@ -57,5 +57,7 @@ jobs:
         run: clasp show-file-status --json
       - name: Enviar arquivos para o projeto de homologação
         run: clasp push --force
-      - name: Criar nova implantação como Aplicativo da Web
-        run: clasp deploy --description "Full Time Homologação Web App — ${GITHUB_SHA}"
+      - name: Atualizar implantação existente do Aplicativo da Web de homologação
+        env:
+          DEPLOYMENT_ID: AKfycbxdYhAovIU-6hoRQdT-BXf9oS6i56nPAkFAkuHpT8kS3es6uiXfeMG4Y9ep3VAxAtDJwA
+        run: clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "Full Time Homologação Web App — ${GITHUB_SHA}"
