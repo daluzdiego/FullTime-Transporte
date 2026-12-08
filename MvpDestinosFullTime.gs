@@ -115,15 +115,16 @@ function FT_alterarDestinoConvocadoFullTime(token,ofertaId,destinoId,motivo){
   if(!part)throw new Error('Convocação não encontrada.');
   var status=String(part.values[ftMvpCol_(pm,'STATUS_PARTICIPACAO')]||'').toUpperCase();
   var oldDestinationId=String(part.values[ftMvpCol_(pm,'DESTINO_OPERACAO_ID')]||'');
+  var opId=String(part.values[ftMvpCol_(pm,'OPERACAO_ID')]||''),dest=ftMvpSheet_('DESTINOS_OPERACAO'),dm=ftMvpMap_(dest),drows=ftMvpReadRows_(dest);
+  var oldDestinationValid=!!oldDestinationId&&drows.some(function(r){return String(r.values[ftMvpCol_(dm,'ID')])===oldDestinationId&&String(r.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
   var activeStatuses=['ACEITA','ATIVO','SAIU','EM_VIAGEM','RETORNOU','EM_OPERACAO'];
-  var initialDestinationAssignment=!oldDestinationId&&activeStatuses.indexOf(status)>=0;
+  var initialDestinationAssignment=activeStatuses.indexOf(status)>=0&&(!oldDestinationId||!oldDestinationValid);
   var pendingOffer=status==='OFERTADA';
-  if(!pendingOffer&&!initialDestinationAssignment)throw new Error('Só é permitido alterar destino de convocação pendente ou definir o primeiro destino de uma participação confirmada que ainda esteja sem destino.');
+  if(!pendingOffer&&!initialDestinationAssignment)throw new Error('Só é permitido alterar destino de convocação pendente ou definir o primeiro destino de uma participação confirmada que ainda esteja sem destino válido.');
   if(pendingOffer){
    var expRaw=part.values[ftMvpCol_(pm,'EXPIRA_EM')],expiry=expRaw instanceof Date?expRaw.getTime():new Date(expRaw).getTime();
    if(!isFinite(expiry)||expiry<=Date.now())throw new Error('A convocação expirou. Atualize a escala antes de alterar o destino.');
   }
-  var opId=String(part.values[ftMvpCol_(pm,'OPERACAO_ID')]||''),dest=ftMvpSheet_('DESTINOS_OPERACAO'),dm=ftMvpMap_(dest),drows=ftMvpReadRows_(dest);
   var target=drows.find(function(r){return String(r.values[ftMvpCol_(dm,'ID')])===destinoId&&String(r.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
   if(!target)throw new Error('O destino selecionado não pertence a esta operação.');
   var quota=Number(target.values[ftMvpCol_(dm,'MOTORISTAS_NECESSARIOS')]||0);
