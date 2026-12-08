@@ -62,7 +62,7 @@ function obterPortalMotoristaFullTime(token) {
     if(status==='OFERTADA'&&scheduleChanged)status='CANCELADA_REPROGRAMACAO';
     else if(status==='OFERTADA'&&(!isFinite(expires.getTime())||expires.getTime()<=now))status='NAO_RESPONDEU';
     return {
-      id:String(r[pmap.ID]||''),status:status,ofertadaEm:FT_MOTORISTA_serializarValor_(r[pmap.OFERTADA_EM]||r[pmap.CRIADO_EM]),
+      id:String(r[pmap.ID]||''),operacaoId:String(r[pmap.OPERACAO_ID]||''),status:status,ofertadaEm:FT_MOTORISTA_serializarValor_(r[pmap.OFERTADA_EM]||r[pmap.CRIADO_EM]),
       expiraEm:FT_MOTORISTA_serializarValor_(r[pmap.EXPIRA_EM]),expirada:status==='NAO_RESPONDEU'||status==='EXPIRADA',agendaAlterada:status==='CANCELADA_REPROGRAMACAO',
       observacoes:String((pmap.OBSERVACOES_OFERTA!==undefined?r[pmap.OBSERVACOES_OFERTA]:'')||r[pmap.MOTIVO]||''),
       destinoOperacaoId:String(pmap.DESTINO_OPERACAO_ID!==undefined?r[pmap.DESTINO_OPERACAO_ID]||'':''),destinoOperacaoNome:String(pmap.DESTINO_OPERACAO_NOME!==undefined?r[pmap.DESTINO_OPERACAO_NOME]||'':''),
