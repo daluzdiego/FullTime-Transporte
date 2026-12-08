@@ -50,12 +50,12 @@ jobs:
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           printf '%s' "$CLASP_JSON" > "$GITHUB_WORKSPACE/.clasp.json"
           chmod 600 "$HOME/.clasprc.json" "$GITHUB_WORKSPACE/.clasp.json"
+      - name: Validar configuração de Aplicativo da Web anônimo
+        run: |
+          node -e 'const m=require("./appsscript.json"); if(!m.webapp || m.webapp.access!=="ANYONE_ANONYMOUS" || m.webapp.executeAs!=="USER_DEPLOYING") { console.error("Manifesto sem configuração correta de Web App."); process.exit(1); }'
       - name: Conferir arquivos que serão sincronizados
         run: clasp show-file-status --json
       - name: Enviar arquivos para o projeto de homologação
         run: clasp push --force
-      - name: Validar configuração de Aplicativo da Web anônimo
-        run: |
-          node -e 'const m=require("./appsscript.json"); if(!m.webapp || m.webapp.access!=="ANYONE_ANONYMOUS" || m.webapp.executeAs!=="USER_DEPLOYING") { console.error("Manifesto sem configuração correta de Web App."); process.exit(1); }'
       - name: Criar nova implantação como Aplicativo da Web
         run: clasp deploy --description "Full Time Homologação Web App — ${GITHUB_SHA}"
