@@ -16,6 +16,13 @@ const pureScaleResult = pureScaleTests();
 if (!pureScaleResult || pureScaleResult.ok !== true) throw new Error('Falha nos testes puros da escala por destino.');
 console.log('OK: testes puros da escala por destino — ' + pureScaleResult.testes.length + ' grupos aprovados.');
 
+const ticketWeightTests = testSandbox.testarConversaoPesoTicketsFullTime;
+if (typeof ticketWeightTests !== 'function') throw new Error('Função testarConversaoPesoTicketsFullTime não encontrada.');
+const ticketWeightResult = ticketWeightTests();
+if (!ticketWeightResult || ticketWeightResult.ok !== true) throw new Error('Falha nos testes de conversão de peso dos tickets.');
+console.log('OK: conversão de peso dos tickets — ' + ticketWeightResult.aprovados + '/' + ticketWeightResult.testes + ' casos aprovados.');
+
+
 const html = readFileSync('Index.html', 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 if (!scripts.length) throw new Error('Nenhum script inline encontrado em Index.html.');
