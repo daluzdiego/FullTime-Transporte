@@ -22,12 +22,17 @@ const ticketWeightResult = ticketWeightTests();
 if (!ticketWeightResult || ticketWeightResult.ok !== true) throw new Error('Falha nos testes de conversão de peso dos tickets.');
 console.log('OK: conversão de peso dos tickets — ' + ticketWeightResult.aprovados + '/' + ticketWeightResult.testes + ' casos aprovados.');
 
+const independentScaleTests = testSandbox.testarModeloPesagensIndependentesFullTime;
+if (typeof independentScaleTests !== 'function') throw new Error('Função testarModeloPesagensIndependentesFullTime não encontrada.');
+const independentScaleResult = independentScaleTests();
+if (!independentScaleResult || independentScaleResult.ok !== true) throw new Error('Falha no modelo de pesagens independentes.');
+console.log('OK: pesagens independentes/descargas parciais — ' + independentScaleResult.aprovados + '/' + independentScaleResult.testes + ' casos aprovados.');
 
 const html = readFileSync('Index.html', 'utf8');
-const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
 if (!scripts.length) throw new Error('Nenhum script inline encontrado em Index.html.');
 scripts.forEach((match, index) => {
-  const source = match[1].replace(/<\?!=\s*JSON\.stringify\(RESET_TOKEN\)\s*\?>/g, 'null');
+  const source = match[1].replace(/<\\?!=\\s*JSON\\.stringify\\(RESET_TOKEN\\)\\s*\\?>/g, 'null');
   new vm.Script(source, { filename: 'Index.html:inline-script-' + (index + 1) });
 });
 console.log('OK: sintaxe de ' + scripts.length + ' bloco(s) JavaScript do Index.html.');
