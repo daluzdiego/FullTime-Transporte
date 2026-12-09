@@ -724,7 +724,7 @@
       const destino=(destinos||[]).find(d=>String(d.id)===String(offer.destinoOperacaoId||''));
       if(!destino){host.dataset.loaded='1';host.classList.add('is-open');host.innerHTML='<div class="notice">Seu destino ainda não está definido nesta operação. Avise o administrador antes de enviar o ticket.</div>';return;}
       host.dataset.loaded='1';host.classList.add('is-open');
-      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="document.getElementById(\'receipt-camera-'+esc(participacaoId)+'\').click()">📷 Tirar foto agora</button><button class="btn btn-secondary" type="button" onclick="document.getElementById(\'receipt-gallery-'+esc(participacaoId)+'\').click()">Escolher da galeria</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><input id="receipt-gallery-'+esc(participacaoId)+'" type="file" accept="image/*" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Confira os dados antes de confirmar.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
+      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="abrirCameraTraseiraReciboPortal(\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')">📷 Tirar foto agora</button><button class="btn btn-secondary" type="button" onclick="document.getElementById(\'receipt-gallery-'+esc(participacaoId)+'\').click()">Escolher da galeria</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><input id="receipt-gallery-'+esc(participacaoId)+'" type="file" accept="image/*" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Confira os dados antes de confirmar.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
       host.querySelectorAll('[data-receipt-type]').forEach(button=>button.addEventListener('click',()=>selecionarTipoReciboPortal(participacaoId,button.dataset.receiptType)));
     }).withFailureHandler(e=>{host.classList.remove('is-loading');host.classList.add('is-open');host.innerHTML='<div class="notice">'+esc(e.message||'Não foi possível consultar o destino.')+'</div>';}).listarDestinosPortalMotoristaFullTime(authToken,operacaoId,participacaoId);
   }
@@ -740,6 +740,44 @@
       button.classList.toggle('is-selected',selected);
       button.setAttribute('aria-pressed',selected?'true':'false');
     });
+  }
+
+  let portalReceiptCameraStream=null;
+  function fecharCameraTraseiraReciboPortal(){
+    if(portalReceiptCameraStream){portalReceiptCameraStream.getTracks().forEach(track=>track.stop());portalReceiptCameraStream=null;}
+    const layer=document.getElementById('portal-receipt-camera-layer');if(layer)layer.remove();
+  }
+  async function abrirCameraTraseiraReciboPortal(participacaoId,operacaoId){
+    fecharCameraTraseiraReciboPortal();
+    const host=document.getElementById('portal-receipt-'+participacaoId),form=host&&host.querySelector('form');if(!form)return;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){form.querySelector('.portal-receipt-error').textContent='Câmera direta indisponível neste navegador. Use Escolher da galeria.';return;}
+    const layer=document.createElement('div');layer.id='portal-receipt-camera-layer';
+    layer.style.cssText='position:fixed;inset:0;z-index:99999;background:#071a2c;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:12px';
+    layer.innerHTML='<video id="portal-receipt-camera-video" autoplay playsinline muted style="width:min(100%,720px);max-height:72vh;object-fit:contain;background:#000;border-radius:14px"></video><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="portal-receipt-camera-shot" type="button" class="btn btn-primary">Tirar foto</button><button id="portal-receipt-camera-close" type="button" class="btn btn-secondary">Cancelar</button></div><div id="portal-receipt-camera-error" style="color:#fff;text-align:center"></div>';
+    document.body.appendChild(layer);document.getElementById('portal-receipt-camera-close').onclick=fecharCameraTraseiraReciboPortal;
+    try{
+      let stream;
+      try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'environment'},width:{ideal:1920},height:{ideal:1080}}});}
+      catch(firstError){stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});}
+      portalReceiptCameraStream=stream;
+      const video=document.getElementById('portal-receipt-camera-video');if(!video){fecharCameraTraseiraReciboPortal();return;}
+      video.srcObject=stream;await video.play();
+      document.getElementById('portal-receipt-camera-shot').onclick=()=>{
+        if(!video.videoWidth||!video.videoHeight){document.getElementById('portal-receipt-camera-error').textContent='A câmera ainda está iniciando. Tente novamente.';return;}
+        const canvas=document.createElement('canvas'),scale=Math.min(1,2200/Math.max(video.videoWidth,video.videoHeight));
+        canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+        canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+        canvas.toBlob(blob=>{
+          if(!blob){document.getElementById('portal-receipt-camera-error').textContent='Não foi possível capturar a imagem.';return;}
+          const file=new File([blob],'ticket-'+Date.now()+'.jpg',{type:'image/jpeg'}),input=document.getElementById('receipt-camera-'+participacaoId);
+          const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;
+          fecharCameraTraseiraReciboPortal();prepararFotoReciboPortal(input,participacaoId,operacaoId);
+        },'image/jpeg',0.9);
+      };
+    }catch(e){
+      fecharCameraTraseiraReciboPortal();
+      const error=form.querySelector('.portal-receipt-error');if(error)error.textContent='Não foi possível abrir a câmera traseira. Confira a permissão de câmera do navegador. Você ainda pode escolher a foto pela galeria.';
+    }
   }
   function prepararFotoReciboPortal(fileInput,participacaoId,operacaoId){
     const selectedFile = fileInput && fileInput.files && fileInput.files.length ? fileInput.files.item(0) : null;
