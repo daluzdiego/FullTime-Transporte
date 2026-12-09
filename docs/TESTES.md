@@ -15,14 +15,47 @@
 - **Função:** `testarEstruturaRecibosViagemFullTime()`
 - **Onde executar:** editor do Apps Script; selecionar a função no seletor e clicar em Executar.
 - **Tipo:** somente leitura. Não cria pasta/guia, não altera cabeçalhos e não grava linhas.
-- **Resultado esperado:** log `FT_TESTE_ESTRUTURA_RECIBOS` com `ok:true`, `guiaEncontrada:true`, `cabecalhosAusentes:[]`, `duplicados:[]`, `cabecalhosVazios:[]` e `pastaDriveAcessivel:true`.
+- **Resultado esperado:** log `FT_TESTE_ESTRUTURA_RECIBOS` com `ok:true`, `cabecalhosAusentes:[]`, `duplicados:[]`, `cabecalhosVazios:[]` e `pastaDriveAcessivel:true`.
 - **Enviar:** registro completo da execução, incluindo o JSON iniciado por `FT_TESTE_ESTRUTURA_RECIBOS`.
-- **Critério:** se qualquer item divergir, parar e corrigir antes do teste de foto.
+- **Critério:** se qualquer item divergir, parar e corrigir antes do teste de foto fictícia.
 
-Após o TESTE 3, executar somente o teste de foto fictícia com vínculo a operação, participação e destino. A branch de entrega recupera a leitura multimodal Gemini e a confirmação de carregamento/descarga. O teste integrado deve comprovar: (a) foto salva no Drive; (b) leitura IA registrada em `METADADOS`; (c) número do ticket e peso líquido corretos; (d) carregamento contabilizado uma única vez; (e) descarga vinculada ao carregamento original e viagem concluída sem novo desconto de peso. Depois seguir a ordem do documento `docs/CONSOLIDACAO_FUNCIONAL_20261124.md`.
+## Novo módulo — pesagens independentes e descargas parciais
 
+**Decisão funcional:** a balança de origem e a balança de recebimento são independentes. Os dois valores devem ser preservados; diferença positiva ou negativa é registrada para conferência humana, sem escolher automaticamente qual balança está correta. O peso de origem não é sobrescrito pelo peso recebido. Descargas parciais são acumuladas como eventos distintos. Nenhuma viagem será concluída automaticamente apenas pela diferença aritmética.
 
-Executar com dados fictícios, em implantação de teste, antes de cadastrar dados reais.
+### TESTE P1 — cálculo puro, sem planilha
+
+- **Arquivo:** `PesagensViagemFullTime.gs`
+- **Função:** `testarModeloPesagensIndependentesFullTime()`
+- **Onde executar:** editor Apps Script, depois de sincronizar o arquivo no projeto de homologação.
+- **Tipo:** teste puro; não acessa planilhas nem grava dados.
+- **Casos esperados:** balanças iguais; diferença positiva de 80 kg; diferença negativa de 80 kg; duas descargas parciais; três recebimentos parciais totalizando o peso de origem.
+- **Resultado esperado:** `FT_TESTE_MODELO_PESAGENS_INDEPENDENTES` com `ok:true` e `aprovados:5`.
+- **Enviar:** log completo.
+- **Critério:** não executar preparação de guias nem teste operacional antes de aprovar este teste.
+
+### TESTE P2 — preparação aditiva das estruturas
+
+- **Arquivo:** `PesagensViagemFullTime.gs`
+- **Função:** `prepararEstruturaPesagensViagemFullTime()`
+- **Onde executar:** editor Apps Script da implantação de homologação, nunca na produção.
+- **Tipo:** escrita estrutural aditiva: cria somente guias ausentes e acrescenta cabeçalhos faltantes ao final; não apaga linhas nem reordena colunas.
+- **Guias:** `DESCARGAS_VIAGEM`, `OCORRENCIAS_VIAGEM`, `TROCAS_VEICULO`.
+- **Resultado esperado:** `FT_PESAGENS_PREPARACAO` com `ok:true`, nenhum cabeçalho ausente e nenhum duplicado.
+- **Critério:** só avançar após conferir o JSON e confirmar que a planilha é a base de homologação.
+
+**Limite desta etapa:** o módulo novo ainda não substitui o endpoint legado de confirmação de descarga. A integração transacional com tickets, movimentações, troca autorizada de veículo, permissões de responsáveis operacionais e encerramento explícito de descargas parciais depende da aprovação dos testes do modelo e será entregue em etapa posterior, sem ativação parcial em produção.
+
+Após os comprovantes, seguir sem pular etapas:
+1. teste de cálculos do Centro de Operações (incluindo peso abaixo/acima do previsto);
+2. teste de conexão Gemini;
+3. solicitação fictícia ponta a ponta: entrada → IA → revisão → pendências → aprovação → geração idempotente da operação;
+4. cadastro manual sem IA e destinos múltiplos;
+5. registro de entrega com pesagem divergente, conferindo saldos e alertas;
+6. convocação automática → oferta → aceite/recusa → confirmação administrativa → execução → retorno;
+7. regressão de cadastros, documentos, login, auditoria e operações legadas sem destinos.
+
+Não executar o próximo item enquanto o atual não estiver comprovado por log/resultado.
 
 ## Bootstrap e login
 
@@ -77,7 +110,6 @@ Executar com dados fictícios, em implantação de teste, antes de cadastrar dad
 - [ ] Testar com duas sessões administrativas antes de uso conjunto.
 - [ ] Documentar como restaurar a base e recuperar acesso.
 
-
 ## Solicitações — entrada e interpretação Gemini
 
 Executar somente em ambiente de homologação, com mensagem fictícia.
@@ -97,7 +129,6 @@ Executar somente em ambiente de homologação, com mensagem fictícia.
 
 **Contrato do módulo:** `SolicitacoesFullTime.gs` define os 18 cabeçalhos; `InterpretacaoSolicitacoesFullTime.gs` deve consumir apenas esses cabeçalhos e o objeto JSON de metadados. Não criar colunas paralelas como `TEXTO_ORIGINAL`, `DADOS_EXTRAIDOS_JSON`, `CAMPOS_PENDENTES_JSON`, `PERGUNTAS_IA` ou `HISTORICO_JSON`.
 
-
 ### Contingência de capacidade Gemini
 
 - [ ] Simular HTTP 503 no modelo principal e confirmar retentativas com backoff exponencial e jitter.
@@ -105,7 +136,6 @@ Executar somente em ambiente de homologação, com mensagem fictícia.
 - [ ] Confirmar que o retorno registra qual modelo respondeu, sem registrar a chave da API.
 - [ ] Confirmar que erros HTTP 400/401/402/403 não acionam fallback, pois exigem correção de requisição, autenticação ou cobrança.
 - [ ] Executar `testarConexaoGeminiFullTime()` e verificar qual modelo está conseguindo gerar texto no momento.
-
 
 ## MVP — seis execuções de preparação e homologação
 
