@@ -54,13 +54,12 @@ function obterPortalMotoristaFullTime(token) {
   };});
   const now=Date.now(), offers=own.map(r=>{
     const op=ops[String(r[pmap.OPERACAO_ID]||'')]||{};
-    const snapDate=String(r[pmap.DATA_OPERACAO_OFERTA]||'').slice(0,10),snapStart=String(r[pmap.HORARIO_OPERACAO_OFERTA]||'').trim(),snapEnd=String(r[pmap.JANELA_FIM_OFERTA]||'').trim();
-    const currentDate=op.data instanceof Date?Utilities.formatDate(op.data,Session.getScriptTimeZone(),'yyyy-MM-dd'):String(op.data||'').slice(0,10);
-    const scheduleChanged=!!snapDate&&(snapDate!==currentDate||snapStart!==String(op.janelaInicio||'').trim()||snapEnd!==String(op.janelaFim||'').trim());
     const expires=r[pmap.EXPIRA_EM] instanceof Date?r[pmap.EXPIRA_EM]:new Date(r[pmap.EXPIRA_EM]);
-    let status=String(r[pmap.STATUS_PARTICIPACAO]||'').toUpperCase();
-    if(status==='OFERTADA'&&scheduleChanged)status='CANCELADA_REPROGRAMACAO';
-    else if(status==='OFERTADA'&&(!isFinite(expires.getTime())||expires.getTime()<=now))status='NAO_RESPONDEU';
+    // O portal deve refletir o status persistido. Diferença entre snapshot e agenda
+    // não cancela uma oferta por si só; a reprogramação real atualiza o status
+    // em PARTICIPACAO_OPERACOES pelo fluxo administrativo/automático.
+    let status=String(r[pmap.STATUS_PARTICIPACAO]||'').trim().toUpperCase();
+    if(status==='OFERTADA'&&(!isFinite(expires.getTime())||expires.getTime()<=now))status='NAO_RESPONDEU';
     return {
       id:String(r[pmap.ID]||''),operacaoId:String(r[pmap.OPERACAO_ID]||''),status:status,ofertadaEm:FT_MOTORISTA_serializarValor_(r[pmap.OFERTADA_EM]||r[pmap.CRIADO_EM]),
       expiraEm:FT_MOTORISTA_serializarValor_(r[pmap.EXPIRA_EM]),expirada:status==='NAO_RESPONDEU'||status==='EXPIRADA',agendaAlterada:status==='CANCELADA_REPROGRAMACAO',
