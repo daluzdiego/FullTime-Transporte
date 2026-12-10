@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - release/entrega-sexta-20261207
+  pull_request:
+    branches:
+      - release/entrega-sexta-20261207
   workflow_dispatch:
 
 permissions:
