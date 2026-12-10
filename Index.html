@@ -765,9 +765,17 @@
     error.textContent='Preparando a foto da câmera…';
     setBusy(true);
     try{
-      // Decodifica uma única vez; o bitmap é liberado logo após a redução.
+      // Em celulares com câmera traseira de 12 MP ou mais, solicita ao próprio
+      // decodificador uma primeira redução. Isso evita manter um bitmap de 4000x3000
+      // (ou maior) na memória do navegador antes de criar o canvas.
       if(typeof createImageBitmap==='function'){
-        bitmap=await createImageBitmap(selectedFile);
+        try{
+          bitmap=await createImageBitmap(selectedFile,{resizeWidth:1600,resizeQuality:'high'});
+        }catch(resizeError){
+          // Navegadores antigos podem não aceitar as opções de redimensionamento.
+          // Nesse caso, usa a decodificação nativa tradicional como compatibilidade.
+          bitmap=await createImageBitmap(selectedFile);
+        }
       }else{
         bitmap=await new Promise((resolve,reject)=>{
           const url=URL.createObjectURL(selectedFile),img=new Image();
@@ -778,6 +786,7 @@
       }
       const width=bitmap.width||bitmap.naturalWidth||0,height=bitmap.height||bitmap.naturalHeight||0;
       if(!width||!height)throw new Error('A foto retornada pela câmera não possui dimensões válidas.');
+      // Mantém a proporção e limita também a altura (importante para fotos verticais).
       const maxSide=1600,scale=Math.min(1,maxSide/Math.max(width,height));
       const outWidth=Math.max(1,Math.round(width*scale)),outHeight=Math.max(1,Math.round(height*scale));
       canvas=document.createElement('canvas');
