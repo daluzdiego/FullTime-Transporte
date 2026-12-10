@@ -1682,7 +1682,12 @@
   function renderListaRecibosViagem(id,rows){
     const host=document.getElementById('receipt-list-'+id);if(!host)return;
     if(!rows.length){host.innerHTML='<div class="empty">Nenhum comprovante anexado a esta operação.</div>';return;}
-    host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Arquivo</th><th>Status</th><th>Observações</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(formatDate(String(r.data||'').slice(0,10)))+'</td><td>'+esc(r.tipo)+'</td><td><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir arquivo')+'</a></td><td>'+esc(r.status)+'</td><td>'+esc(r.observacoes||'—')+'</td></tr>').join('')+'</tbody></table></div>';
+    const labels={'AGUARDANDO_ANALISE_IA':'Aguardando leitura da IA','AGUARDANDO_CONFERENCIA':'Aguardando conferência ADM','CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA':'Carregamento conferido · aguardando descarga','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA':'Legado · aguardando descarga','VIAGEM_VALIDADA':'Viagem validada','REJEITADO':'Rejeitado'};
+    host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Arquivo</th><th>Status</th><th>Observações</th><th>Ação</th></tr></thead><tbody>'+rows.map(r=>{
+      const waiting=r.status==='AGUARDANDO_CONFERENCIA';
+      const action=waiting?'<button class="btn btn-primary" type="button" onclick="selecionarAbaOperacao(\''+esc(id)+'\',\'pesagens\')">Abrir conferência</button>':'—';
+      return '<tr><td>'+esc(formatDate(String(r.data||'').slice(0,10)))+'</td><td>'+esc(r.tipo)+'</td><td><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir arquivo')+'</a></td><td>'+esc(labels[r.status]||r.status)+'</td><td>'+esc(r.observacoes||'—')+'</td><td>'+action+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
   }
   function enviarReciboViagemUI(ev,operacaoId){
     ev.preventDefault();
@@ -1709,25 +1714,39 @@
   }
   function renderPesagensOperacaoLista(id,rows){
     const host=document.getElementById('op-pesagens-'+id);if(!host)return;
-    if(!rows.length){host.innerHTML='<div class="ops-empty-state"><strong>Nenhum ticket recebido</strong><p>Os tickets enviados pelos motoristas aparecerão aqui com a leitura da IA e a conferência administrativa.</p></div>';return;}
-    const labelStatus=s=>({'AGUARDANDO_ANALISE_IA':'Aguardando leitura da IA','AGUARDANDO_CONFERENCIA':'Aguardando conferência','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA':'Carregamento contabilizado · aguardando descarga','VIAGEM_VALIDADA':'Viagem validada','ERRO':'Falha na leitura'}[s]||s||'Sem status');
+    if(!rows.length){host.innerHTML='<div class="ops-empty-state"><strong>Nenhum ticket recebido</strong><p>Os tickets enviados pelos motoristas aparecerão aqui para conferência administrativa.</p></div>';return;}
+    const labels={'AGUARDANDO_ANALISE_IA':'Aguardando leitura da IA','AGUARDANDO_CONFERENCIA':'Aguardando conferência ADM','CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA':'Carregamento conferido · aguardando descarga','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA':'Legado · aguardando descarga','VIAGEM_VALIDADA':'Viagem validada','REJEITADO':'Rejeitado','ERRO':'Falha na leitura'};
+    const fields=[['numero_documento','Número do ticket'],['data_hora','Data/hora'],['placa_veiculo','Placa'],['motorista','Motorista'],['produto','Produto'],['peso_bruto_kg','Peso bruto (kg)'],['tara_kg','Tara (kg)'],['peso_liquido_kg','Peso líquido (kg)'],['unidade_peso','Unidade'],['origem','Origem'],['destino_impresso','Destino impresso']];
     const cards=rows.map(r=>{
-      const ai=r.iaDados||{},done=r.viagemValidada==='SIM'||r.status==='VIAGEM_VALIDADA',loadDone=r.contabilizacaoPeso==='CONFIRMADA';
-      const fields=[['Número do ticket',ai.numero_documento||r.numeroTicket],['Data/hora',ai.data_hora],['Placa',ai.placa_veiculo],['Motorista',ai.motorista],['Produto',ai.produto],['Peso bruto',ai.peso_bruto_kg],['Tara',ai.tara_kg],['Peso líquido',ai.peso_liquido_kg],['Origem',ai.origem],['Destino impresso',ai.destino_impresso],['Confiança',ai.confianca_geral!=null?(Math.round(Number(ai.confianca_geral)*100)+'%'):'—']];
-      const details=fields.filter(x=>x[1]!==undefined&&x[1]!==null&&String(x[1])!=='').map(x=>'<div class="ops-info-line"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join('');
-      const needs=ai.precisa_complemento===true||Number(ai.confianca_geral||0)<0.8;
-      const action=!done&&r.status==='AGUARDANDO_CONFERENCIA'?(r.tipo==='CARREGAMENTO'&&!loadDone?'<button class="btn btn-primary" type="button" onclick="confirmarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\'CARREGAMENTO\')">Conferir e contabilizar carregamento</button>':r.tipo==='DESCARGA'?'<button class="btn btn-primary" type="button" onclick="confirmarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\'DESCARGA\')">Conferir e concluir viagem</button>':''):'';
-      const warning=needs&&!r.complementoConfirmado?'<div class="notice">A IA sinalizou campos duvidosos. Confira a imagem e registre um complemento antes de confirmar.</div>':'';
-      return '<article class="ops-info-card" style="margin-bottom:14px"><div class="panel-head"><div><strong>'+esc(r.tipo==='CARREGAMENTO'?'Ticket de carregamento':r.tipo==='DESCARGA'?'Ticket de descarga':r.tipo)+'</strong><div class="muted small">'+esc(formatDate(String(r.data||'').slice(0,10)))+' · '+esc(r.motoristaId||'Motorista não identificado')+'</div></div><span class="badge '+(done?'badge-success':loadDone?'badge-pending':'badge-pending')+'">'+esc(labelStatus(r.status))+'</span></div><div class="ops-detail-grid">'+details+'</div><p class="small muted">Arquivo: <a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir foto original')+'</a></p>'+(r.observacoes?'<p class="small">Observações: '+esc(r.observacoes)+'</p>':'')+warning+(action?'<div class="form-actions">'+action+'</div>':'')+(done?'<p class="notice">Esta viagem já foi validada. O peso não será lançado novamente.</p>':'')+'</article>';
+      const ai=r.dadosConferidos||r.iaDados||{},done=r.viagemValidada==='SIM'||r.status==='VIAGEM_VALIDADA',waiting=r.status==='AGUARDANDO_CONFERENCIA';
+      const editor=waiting?'<div class="ops-info-card" data-ticket-review="'+esc(r.id)+'" style="margin-top:12px"><h4>Conferência humana dos dados</h4><div class="form-grid"><div class="field"><label>Tipo do documento</label><select data-review-field="tipo_documento"><option value="CARREGAMENTO" '+(String(ai.tipo_documento||r.tipo).toUpperCase()==='CARREGAMENTO'?'selected':'')+'>Carregamento</option><option value="DESCARGA" '+(String(ai.tipo_documento||r.tipo).toUpperCase()==='DESCARGA'?'selected':'')+'>Descarga</option></select></div>'+fields.map(f=>'<div class="field"><label>'+f[1]+'</label><input type="text" data-review-field="'+f[0]+'" value="'+esc(ai[f[0]]==null?'':ai[f[0]])+'" maxlength="500"></div>').join('')+'</div><label class="field" style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" data-review-image> Confirmei que a foto original está nítida e permite ler os dados.</label><label class="field" style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-review-data> Conferi cada campo acima comparando com a foto original.</label><div class="form-actions"><button class="btn btn-secondary" type="button" onclick="salvarConferenciaTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\')">Salvar revisão</button>'+(r.conferenciaAdmin==='REVISADA'?'<button class="btn btn-primary" type="button" onclick="autorizarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(r.tipo)+'\')">Autorizar e contabilizar</button>':'')+'<button class="btn btn-danger" type="button" onclick="rejeitarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\')">Rejeitar / solicitar nova foto</button></div><small class="muted">A IA apenas sugere os dados. Nada será contabilizado até a autorização do administrador.</small></div>':'';
+      const statusNote=r.status==='CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA'?'<div class="notice">Carregamento conferido. Peso pendente: '+esc(String(r.pesoPendenteDescargaToneladas||ai.peso_liquido_kg||'—'))+'. O peso só entra no saldo após a descarga ser conferida.</div>':r.status==='REJEITADO'?'<div class="notice error">Recibo rejeitado: '+esc(r.motivoRejeicao||'solicitar nova foto')+'</div>':done?'<div class="notice">Viagem validada. Peso contabilizado uma única vez após a conferência da descarga.</div>':'';
+      const details=fields.map(f=>'<div class="ops-info-line"><span>'+f[1]+'</span><strong>'+esc(ai[f[0]]==null?'—':ai[f[0]])+'</strong></div>').join('');
+      return '<article class="ops-info-card" style="margin-bottom:14px"><div class="panel-head"><div><strong>'+esc(r.tipo==='CARREGAMENTO'?'Ticket de carregamento':r.tipo==='DESCARGA'?'Ticket de descarga':r.tipo)+'</strong><div class="muted small">'+esc(formatDate(String(r.data||'').slice(0,10)))+' · '+esc(r.motoristaId||'Motorista não identificado')+'</div></div><span class="badge '+(done?'badge-success':'badge-pending')+'">'+esc(labels[r.status]||r.status||'Sem status')+'</span></div><div class="ops-detail-grid">'+details+'</div><p class="small muted">Foto original: <a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir foto original')+'</a></p>'+(r.observacoes?'<p class="small">Observações: '+esc(r.observacoes)+'</p>':'')+statusNote+editor+'</article>';
     }).join('');
-    host.innerHTML='<div class="panel"><div class="panel-head"><h3>Conferência de tickets e pesagens</h3><span class="muted small">'+rows.length+' registro(s)</span><button class="btn btn-secondary" type="button" onclick="renderPesagensOperacao(\''+esc(id)+'\')">↻ Atualizar</button></div><div class="panel-body">'+cards+'</div></div>';
+    host.innerHTML='<div class="panel"><div class="panel-head"><h3>Conferência de tickets e pesagens</h3><span class="muted small">'+rows.length+' recibo(s)</span><button class="btn btn-secondary" type="button" onclick="renderPesagensOperacao(\''+esc(id)+'\')">↻ Atualizar</button></div><div class="panel-body">'+cards+'</div></div>';
   }
-  async function confirmarTicketAdminUI(reciboId,operacaoId,tipo){
-    const message=tipo==='CARREGAMENTO'?'Confirma os dados deste ticket? O peso líquido será lançado uma única vez no saldo da operação.':'Confirma este ticket de descarga? A viagem será concluída sem descontar o peso novamente.';
-    if(!await uiConfirm(message,{title:'Conferir ticket',ok:'Confirmar'}))return;
+  function salvarConferenciaTicketAdminUI(reciboId,operacaoId){
+    const box=document.querySelector('[data-ticket-review="'+reciboId+'"]');if(!box)return;
+    const dados={};box.querySelectorAll('[data-review-field]').forEach(el=>dados[el.dataset.reviewField]=el.value);
+    const imagemLegivel=!!box.querySelector('[data-review-image]')?.checked,dadosConfirmados=!!box.querySelector('[data-review-data]')?.checked;
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Revisão salva.');renderPesagensOperacao(operacaoId);})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível salvar a revisão.',true))
+      .salvarConferenciaReciboViagemFullTime(authToken,reciboId,dados,imagemLegivel,dadosConfirmados);
+  }
+  function autorizarTicketAdminUI(reciboId,operacaoId,tipo){
     const fn=tipo==='CARREGAMENTO'?'confirmarTicketCarregamentoFullTime':'confirmarTicketDescargaFullTime';
-    google.script.run.withSuccessHandler(res=>{toast(res.message||'Ticket conferido.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);})
-      .withFailureHandler(err=>toast(err.message||'Não foi possível confirmar o ticket.',true))[fn](authToken,reciboId);
+    const msg=tipo==='CARREGAMENTO'?'Autorizar este carregamento? O peso ficará pendente até a conferência do ticket de descarga.':'Autorizar esta descarga? A viagem será concluída e o peso será contabilizado uma única vez.';
+    if(!confirm(msg))return;
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Ticket autorizado.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);if(currentPage==='centro')carregarCentroOperacoes();})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível autorizar o ticket.',true))[fn](authToken,reciboId);
+  }
+  function rejeitarTicketAdminUI(reciboId,operacaoId){
+    const motivo=prompt('Informe o motivo da rejeição e se é necessária uma nova foto:');
+    if(motivo===null)return;
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Recibo rejeitado.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível rejeitar o recibo.',true))
+      .rejeitarReciboViagemFullTime(authToken,reciboId,motivo);
   }
   function renderDocumentosOperacao(id){
     const host=document.getElementById('op-documentos-'+id);if(!host)return;
