@@ -156,7 +156,7 @@ function obterCentroOperacoesFullTime(token) {
     motoristasEmOperacao:driversActive,viagensPendentes:active.reduce((n,o)=>n+Math.max(0,o.viagensPrevistas-o.viagensRealizadas),0),
     toneladasMovimentadas:totalTon,volumePrevisto:active.reduce((n,o)=>n+o.volumeTotal,0),volumeRestante:active.reduce((n,o)=>n+o.saldo,0),
     recibosEsperados:active.reduce((n,o)=>n+o.recibosEsperados,0),recibosRecebidos:active.reduce((n,o)=>n+o.recibosRecebidos,0),
-    recibosPendentes:active.reduce((n,o)=>n+o.recibosPendentes,0),toneladasAguardandoDescarga:active.reduce((n,o)=>n+o.toneladasAguardandoDescarga,0)
+    recibosPendentes:active.reduce((n,o)=>n+o.recibosPendentes,0),recibosAguardandoConferencia:active.reduce((n,o)=>n+o.recibosAguardandoConferencia,0),toneladasAguardandoDescarga:active.reduce((n,o)=>n+o.toneladasAguardandoDescarga,0)
   },operacoes:active,futuras:future,concluidas:done,canceladas:cancelled};
 }
 
