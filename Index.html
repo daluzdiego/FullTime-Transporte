@@ -747,6 +747,23 @@
     if(ftReceiptCameraStream){ftReceiptCameraStream.getTracks().forEach(function(t){try{t.stop();}catch(_){}});ftReceiptCameraStream=null;}
     var modal=document.getElementById('ft-receipt-camera-modal');if(modal)modal.remove();
   }
+  async function abrirCameraReciboAdmin(operacaoId){
+    var error=document.getElementById('receipt-error-'+operacaoId);
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){if(error)error.textContent='Seu navegador não permite abrir a câmera diretamente. Atualize o Chrome e autorize o acesso à câmera.';return;}
+    fecharCameraReciboPortal();
+    var modal=document.createElement('div');modal.id='ft-receipt-camera-modal';modal.className='ft-camera-overlay';
+    modal.innerHTML='<div class="ft-camera-hint">Câmera traseira · enquadre todo o ticket e mantenha o celular firme.</div><video id="ft-receipt-camera-video" class="ft-camera-video" autoplay playsinline muted></video><div class="ft-camera-controls"><button class="btn btn-secondary" type="button" onclick="fecharCameraReciboPortal()">Cancelar</button><button class="btn btn-primary" type="button" id="ft-receipt-camera-capture" onclick="capturarFotoReciboPortal()">Fotografar ticket</button></div><div class="ft-camera-hint" id="ft-receipt-camera-status">Solicitando acesso à câmera traseira…</div>';
+    document.body.appendChild(modal);ftReceiptCameraContext={mode:'admin',operacaoId:String(operacaoId)};
+    try{
+      ftReceiptCameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'environment'},width:{ideal:1280,max:1280},height:{ideal:1600,max:1600},frameRate:{ideal:15,max:20}}});
+      var video=document.getElementById('ft-receipt-camera-video');if(!video)throw new Error('A janela da câmera foi fechada.');
+      video.srcObject=ftReceiptCameraStream;await video.play();
+      var status=document.getElementById('ft-receipt-camera-status');if(status)status.textContent='Câmera traseira pronta. Confira o enquadramento e fotografe.';
+    }catch(e){
+      fecharCameraReciboPortal();
+      if(error)error.textContent=(e&&e.name==='NotAllowedError')?'O acesso à câmera foi bloqueado. Permita a câmera para este site nas configurações do navegador.':(e&&e.name==='OverconstrainedError')?'Não foi possível selecionar a câmera traseira deste aparelho. Verifique a permissão e tente novamente.':'Não foi possível abrir a câmera traseira: '+(e&&e.message?e.message:'erro do navegador')+'.';
+    }
+  }
   async function abrirCameraReciboPortal(participacaoId,operacaoId){
     var host=document.getElementById('portal-receipt-'+participacaoId),form=host&&host.querySelector('form'),error=form&&form.querySelector('.portal-receipt-error');
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){if(error)error.textContent='Seu navegador não permite abrir a câmera diretamente. Atualize o Chrome e autorize o acesso à câmera.';return;}
@@ -777,7 +794,7 @@
       if(!blob)throw new Error('O navegador não conseguiu gerar a foto.');
       if(blob.size>2400*1024)blob=await new Promise(function(resolve){canvas.toBlob(resolve,'image/jpeg',0.52);});
       if(!blob||blob.size>2400*1024)throw new Error('A foto ficou acima de 2,4 MB. Aproxime o celular do ticket e tente novamente.');
-      var context=ftReceiptCameraContext;fecharCameraReciboPortal();await processarBlobFotoReciboPortal(blob,context.participacaoId,context.operacaoId);
+      var context=ftReceiptCameraContext;fecharCameraReciboPortal();if(context.mode==='admin'){var input=document.getElementById('receipt-file-'+context.operacaoId);if(!input)throw new Error('Campo de foto do comprovante não encontrado.');var transfer=new DataTransfer();transfer.items.add(new File([blob],'ticket-'+Date.now()+'.jpg',{type:'image/jpeg'}));input.files=transfer.files;input.dataset.cameraCaptured='1';await enviarReciboViagemUI({preventDefault:function(){}},context.operacaoId);}else{await processarBlobFotoReciboPortal(blob,context.participacaoId,context.operacaoId);}
     }catch(e){
       if(button)button.disabled=false;var context=ftReceiptCameraContext;
       if(context){var host=document.getElementById('portal-receipt-'+context.participacaoId),form=host&&host.querySelector('form'),error=form&&form.querySelector('.portal-receipt-error');if(error)error.textContent=e&&e.message?e.message:'Não foi possível capturar a foto.';}
@@ -1688,7 +1705,7 @@
       '<div class="field"><label>Motorista / participação *</label><select id="receipt-part-'+esc(id)+'" required>'+options+'</select></div>'+
       '<div class="field"><label>Destino *</label><select id="receipt-dest-'+esc(id)+'" required><option value="">Carregando destinos…</option></select></div>'+
       '<div class="field"><label>Tipo de comprovante *</label><select id="receipt-type-'+esc(id)+'" required><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select></div>'+
-      '<div class="field"><label>Foto do recibo *</label><input id="receipt-file-'+esc(id)+'" type="file" accept="image/*" capture="environment" required><span class="muted small">No celular, abre a câmera. No computador, permite selecionar a imagem.</span></div>'+
+      '<div class="field"><label>Foto do recibo *</label><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="abrirCameraReciboAdmin('+JSON.stringify(id)+')">📷 Abrir câmera traseira</button></div><input id="receipt-file-'+esc(id)+'" type="file" accept="image/*"><span class="muted small">No celular, use a câmera traseira acima. No computador, selecione uma imagem.</span></div>'+
       '<div class="field span-2"><label>Observações</label><textarea id="receipt-note-'+esc(id)+'" rows="2" maxlength="1000"></textarea></div></div>'+
       '<div id="receipt-error-'+esc(id)+'" class="error"></div><div class="form-actions"><button id="receipt-submit-'+esc(id)+'" class="btn btn-primary" type="submit">Salvar comprovante</button></div></form>':'<div class="notice">Não há motorista com aceite registrado nesta operação. O comprovante ficará disponível após a confirmação da convocação.</div>')+
       '</div></div><div class="panel"><div class="panel-head"><h3>Comprovantes anexados</h3><span class="muted small">Arquivos originais no Drive</span></div><div class="panel-body" id="receipt-list-'+esc(id)+'"><div class="empty">Carregando comprovantes…</div></div></div>';
@@ -1737,7 +1754,7 @@
     if(file.size>25*1024*1024){if(error)error.textContent='A imagem original ultrapassa 25 MB. Tente novamente.';return;}
     button.disabled=true;button.textContent='Reduzindo foto…';if(error)error.textContent='A foto será reduzida antes do envio para proteger a memória do celular.';
     try{
-      const blob=await reduzirFotoReciboAdmin(file);
+      const fileInput=document.getElementById('receipt-file-'+operacaoId);const cameraCaptured=!!(fileInput&&fileInput.dataset.cameraCaptured==='1');if(fileInput)fileInput.dataset.cameraCaptured='';const blob=cameraCaptured?file:await reduzirFotoReciboAdmin(file);
       const dataUrl=await new Promise((resolve,reject)=>{
         const reader=new FileReader();reader.onerror=()=>reject(new Error('Não foi possível ler a imagem reduzida.'));
         reader.onload=()=>resolve(String(reader.result||''));reader.readAsDataURL(blob);
