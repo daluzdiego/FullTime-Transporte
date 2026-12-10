@@ -7,7 +7,15 @@ function FT_CENTRO_norm_(v) {
   return String(v == null ? '' : v).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9_]/g,'');
 }
 function FT_CENTRO_rows_(sheetName) {
-  const sh = getSheet_(sheetName);
+  let sh;
+  if(String(sheetName)==='TICKETS'){
+    const dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');
+    if(!dbId)return [];
+    const registry=SpreadsheetApp.openById(dbId);
+    sh=registry.getSheetByName('TICKETS');
+  }else{
+    sh=getSheet_(sheetName);
+  }
   if (!sh || sh.getLastRow() < 2 || sh.getLastColumn() < 1) return [];
   const headers = sh.getRange(1,1,1,sh.getLastColumn()).getDisplayValues()[0];
   const ix = {};
