@@ -60,6 +60,18 @@ function FT_CENTRO_completedMoves_(moves){
     seen.add(id);return true;
   });
 }
+function FT_CENTRO_canCloseOperation_(op){
+  return !!op&&FT_CENTRO_num_(op.viagensPrevistas)>0&&FT_CENTRO_num_(op.viagensRealizadas)>=FT_CENTRO_num_(op.viagensPrevistas)&&FT_CENTRO_num_(op.recibosPendentes)===0&&FT_CENTRO_num_(op.toneladasAguardandoDescarga)===0;
+}
+function testarRegraEncerramentoCentroFullTime(){
+  const ready={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:0,toneladasAguardandoDescarga:0,motoristasRetornando:1};
+  const missing={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:1,toneladasAguardandoDescarga:0};
+  const pending={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:0,toneladasAguardandoDescarga:35};
+  const trips={viagensPrevistas:15,viagensRealizadas:14,recibosPendentes:0,toneladasAguardandoDescarga:0};
+  const result={ok:FT_CENTRO_canCloseOperation_(ready)&&!FT_CENTRO_canCloseOperation_(missing)&&!FT_CENTRO_canCloseOperation_(pending)&&!FT_CENTRO_canCloseOperation_(trips),testes:4,permiteEncerrarComMotoristaRetornando:FT_CENTRO_canCloseOperation_(ready),bloqueiaReciboPendente:!FT_CENTRO_canCloseOperation_(missing),bloqueiaPesoPendente:!FT_CENTRO_canCloseOperation_(pending),bloqueiaViagemFaltante:!FT_CENTRO_canCloseOperation_(trips)};
+  Logger.log('FT_CENTRO_TESTE_ENCERRAMENTO '+JSON.stringify(result));return result;
+}
+
 function testarPesoCentroSomenteAposDescargaFullTime(){
   const pending=[{ID:'M1',TONELADAS:35,VIAGEM_CONCLUIDA:'NAO',QUANTIDADE_VIAGENS:0}];
   const complete=[{ID:'M1',TONELADAS:35,VIAGEM_CONCLUIDA:'SIM',QUANTIDADE_VIAGENS:1}];
@@ -123,7 +135,7 @@ function obterCentroOperacoesFullTime(token) {
       const destPlanned=FT_CENTRO_num_(d.VOLUME_PREVISTO_TONELADAS);
       return {id:destId,cliente:String(d.CLIENTE_DESTINO||''),local:String(d.LOCAL_ENTREGA||''),previsto:destPlanned,carregado:delivered,falta:Math.max(0,destPlanned-delivered),excedente:Math.max(0,delivered-destPlanned),status:String(d.STATUS||'')};
     });
-    const sugestaoConclusao=tripsPlanned>0&&trips>=tripsPlanned&&pendingLoadTickets.length===0&&pendingReceipts===0;
+    const sugestaoConclusao=FT_CENTRO_canCloseOperation_({viagensPrevistas:tripsPlanned,viagensRealizadas:trips,recibosPendentes:pendingReceipts,toneladasAguardandoDescarga:pendingWeight});
     const status=String(o.STATUS||'');
     return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status,data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),
       distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,
