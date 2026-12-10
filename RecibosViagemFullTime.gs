@@ -612,7 +612,7 @@ function ftTicketValidarPlacaConjunto_(ss,opId,partId,dados){
     if(rec){var plate=String(rec.values[ftMvpCol_(spec[2],'PLACA')]||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(plate)expected.push(plate);}
   });
   if(!expected.length)throw new Error('O conjunto não possui placas cadastradas para conferência. Regularize o cadastro antes de autorizar o recibo.');
-  if(!found.some(function(p){return expected.indexOf(p)>=0;}))throw new Error('A placa lida ('+raw+') não corresponde ao conjunto designado. Corrija o dado ou rejeite o recibo. Nada foi contabilizado.');
+  if(!found.every(function(p){return expected.indexOf(p)>=0;}))throw new Error('Uma ou mais placas lidas ('+raw+') não correspondem ao conjunto designado. Corrija todas as placas ou rejeite o recibo. Nada foi contabilizado.');
   return {validado:true,placasEsperadas:expected,placasLidas:found};
 }
 
