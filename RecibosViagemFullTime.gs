@@ -616,15 +616,16 @@ function ftTicketAutoReviewCandidate_(d,tipoSelecionado){
 
 /** Motorista pode corrigir campos extraídos do próprio ticket; foto e OCR original permanecem auditáveis. */
 function corrigirDadosReciboPortalMotoristaV2(token,reciboId,correcoes){
-  var session=obterSessao_(token),ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map,row=ticket.row,rn=ticket.rowNumber;
+  var session=obterSessao_(token),ticket=ftTicketOwnedRow_(session,reciboId);
   if(!correcoes||typeof correcoes!=='object')throw new Error('Informe os campos corrigidos.');
-  var lock=LockService.getScriptLock();lock.waitLock(15000);
+  var lock=LockService.getScriptLock(),tipo='',updated=null;
+  lock.waitLock(15000);
   try{
     var fresh=ftTicketOwnedRow_(session,reciboId),meta=ftTicketJsonMeta_(fresh.row,fresh.map);
     if(meta.contabilizacaoPeso==='CONFIRMADA'||meta.viagemValidada==='SIM')throw new Error('Este ticket já foi contabilizado e não pode ser corrigido.');
     if(String(fresh.row[fresh.map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA'||!meta.iaDados)throw new Error('Aguarde a leitura da IA antes de corrigir os campos.');
     var allowed=['tipo_documento','numero_documento','placa_veiculo','peso_bruto_kg','tara_kg','peso_liquido_kg','unidade_peso','data_hora','motorista','produto'];
-    var updated=JSON.parse(JSON.stringify(meta.iaDados));
+    updated=JSON.parse(JSON.stringify(meta.iaDados));
     allowed.forEach(function(k){if(Object.prototype.hasOwnProperty.call(correcoes,k))updated[k]=String(correcoes[k]||'').trim().slice(0,200);});
     updated.precisa_complemento=false;updated.motivo_complemento='';updated.campos_duvidosos=[];
     if(['CARREGAMENTO','DESCARGA'].indexOf(String(updated.tipo_documento||'').toUpperCase())<0)throw new Error('Tipo deve ser CARREGAMENTO ou DESCARGA.');
@@ -635,13 +636,12 @@ function corrigirDadosReciboPortalMotoristaV2(token,reciboId,correcoes){
     meta.historicoCorrecoesMotorista.push({em:new Date().toISOString(),motoristaId:exigirMotorista_(session),campos:allowed.filter(function(k){return Object.prototype.hasOwnProperty.call(correcoes,k);})});
     meta.iaDados=updated;meta.dadosConferidos=updated;meta.conferenciaAdmin='REVISADA_AUTOMATICAMENTE';meta.imagemLegivel=true;meta.dadosConfirmados=true;meta.revisaoManual=false;meta.validacaoAutomatica=true;meta.validacaoAutomaticaEm=new Date().toISOString();
     ftTicketSaveMeta_(fresh.sheet,fresh.rowNumber,fresh.map,meta);
-    var tipo=String(fresh.row[fresh.map.TIPO_RECIBO]||'').toUpperCase();
+    tipo=String(fresh.row[fresh.map.TIPO_RECIBO]||'').toUpperCase();
     if(String(updated.tipo_documento||'').toUpperCase()!==tipo)throw new Error('O tipo corrigido diverge do fluxo selecionado. Solicite revisão administrativa.');
-    var result=tipo==='CARREGAMENTO'?confirmarTicketCarregamentoFullTime(token,reciboId):confirmarTicketDescargaFullTime(token,reciboId);
-    return {ok:true,dados:updated,confirmacao:result,message:result.message||'Correções salvas e validadas.'};
   }finally{lock.releaseLock();}
-}
-function testarRegrasConferenciaRecibosFullTime(){
+  var result=tipo==='CARREGAMENTO'?confirmarTicketCarregamentoFullTime(token,reciboId):confirmarTicketDescargaFullTime(token,reciboId);
+  return {ok:true,dados:updated,confirmacao:result,message:result.message||'Correções salvas e validadas.'};
+}function testarRegrasConferenciaRecibosFullTime(){
   var same=ftTicketExtractPlates_('ABC1D23').some(function(p){return ftTicketExtractPlates_('ABC1D23').indexOf(p)>=0;});
   var wrong=ftTicketExtractPlates_('ABC1D23').some(function(p){return ftTicketExtractPlates_('ABC1D20').indexOf(p)>=0;});
   var mixed=ftTicketExtractPlates_('ABC1D23 / XYZ9A87').some(function(p){return ftTicketExtractPlates_('XYZ9A87').indexOf(p)>=0;});
