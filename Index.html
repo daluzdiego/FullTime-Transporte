@@ -779,12 +779,7 @@
       error.textContent='Compactando a foto…';
       let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.62));
       if(!blob)throw new Error('Não foi possível compactar a foto. Tente novamente.');
-      if(blob.size>1800*1024){
-        outWidth=Math.max(1,Math.round(outWidth*0.8));outHeight=Math.max(1,Math.round(outHeight*0.8));
-        canvas.width=outWidth;canvas.height=outHeight;ctx=canvas.getContext('2d',{alpha:false});
-        ctx.fillStyle='#fff';ctx.fillRect(0,0,outWidth,outHeight);ctx.drawImage(blob,0,0,outWidth,outHeight);
-        blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.52));
-      }
+      if(blob.size>1800*1024)blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.48));
       if(!blob||blob.size>2400*1024)throw new Error('A foto ainda ficou pesada. A imagem não foi enviada; tente enquadrar somente o ticket.');
       previewUrl=URL.createObjectURL(blob);
       const oldPreviewUrl=preview&&preview.dataset.objectUrl;if(oldPreviewUrl)URL.revokeObjectURL(oldPreviewUrl);
