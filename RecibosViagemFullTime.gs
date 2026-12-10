@@ -623,6 +623,7 @@ function ftTicketAutoReviewCandidate_(d,tipoSelecionado){
   if(!String(d.numero_documento||'').trim()||!String(d.placa_veiculo||'').trim()||!String(d.peso_liquido_kg||'').trim())return false;
   try{ftTicketWeightTons_(d);}catch(e){return false;}
   var gross=ftTicketParseBrazilianWeightNumber_(d.peso_bruto_kg),tare=ftTicketParseBrazilianWeightNumber_(d.tara_kg),net=ftTicketParseBrazilianWeightNumber_(d.peso_liquido_kg);
+  if(!(isFinite(gross)&&gross>0&&isFinite(tare)&&tare>0&&isFinite(net)&&net>0))return false;
   if(isFinite(gross)&&gross>0&&isFinite(tare)&&tare>0&&isFinite(net)&&net>0){
     var unit=String(d.unidade_peso||'KG').toUpperCase(),factor=(unit.indexOf('TON')>=0||unit==='T')?1:0.001;
     if(Math.abs((gross-tare-net)*factor)>0.001)return false;
