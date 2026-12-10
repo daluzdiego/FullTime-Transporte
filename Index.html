@@ -763,10 +763,7 @@
     error.textContent='Reduzindo a foto antes de abrir a imagem na memória…';setBusy(true);
     try{
       try{bitmap=await createImageBitmap(selectedFile,{resizeWidth:1280,resizeQuality:'high'});}
-      catch(resizeError){
-        if(selectedFile.size>2*1024*1024)throw new Error('O navegador não conseguiu reduzir esta foto com segurança. Atualize o Chrome e tente novamente.');
-        bitmap=await createImageBitmap(selectedFile);
-      }
+      catch(resizeError){throw new Error('O navegador não conseguiu reduzir esta foto com segurança. Atualize o Chrome e tente novamente.');}
       const width=bitmap.width||0,height=bitmap.height||0;
       if(!width||!height)throw new Error('A câmera retornou uma imagem sem dimensões válidas.');
       const maxSide=1280,scale=Math.min(1,maxSide/Math.max(width,height));
