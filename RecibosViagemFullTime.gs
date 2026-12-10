@@ -512,6 +512,22 @@ function ftTicketWeightTons_(d){
   return tons;
 }
 
+/** Testes puros das regras de elegibilidade da validação automática. */
+function testarRegrasValidacaoAutomaticaRecibosFullTime(){
+  var base={tipo_documento:'CARREGAMENTO',numero_documento:'12345',placa_veiculo:'ABC1D23',peso_bruto_kg:'45.000',tara_kg:'15.000',peso_liquido_kg:'30.000',unidade_peso:'KG',confianca_geral:0.95,campos_duvidosos:[],precisa_complemento:false};
+  var valid=ftTicketAutoReviewCandidate_(base,'CARREGAMENTO');
+  var low=JSON.parse(JSON.stringify(base));low.confianca_geral=0.7;
+  var doubtful=JSON.parse(JSON.stringify(base));doubtful.campos_duvidosos=['placa_veiculo'];
+  var mismatch=ftTicketAutoReviewCandidate_(base,'DESCARGA');
+  var incoherent=JSON.parse(JSON.stringify(base));incoherent.peso_liquido_kg='25.000';
+  var results={dadosCoerentes:valid,baixaConfiancaBloqueia:!ftTicketAutoReviewCandidate_(low,'CARREGAMENTO'),campoDuvidosoBloqueia:!ftTicketAutoReviewCandidate_(doubtful,'CARREGAMENTO'),tipoDivergenteBloqueia:!mismatch,pesoInternoIncoerenteBloqueia:!ftTicketAutoReviewCandidate_(incoherent,'CARREGAMENTO')};
+  var failed=Object.keys(results).filter(function(k){return !results[k];});
+  var out={ok:failed.length===0,testes:Object.keys(results).length,aprovados:Object.keys(results).length-failed.length,reprovados:failed,resultados:results};
+  if(typeof Logger!=='undefined')Logger.log('FT_TESTE_VALIDACAO_AUTOMATICA_RECIBOS '+JSON.stringify(out));
+  if(failed.length)throw new Error('Falha nas regras de validação automática: '+JSON.stringify(out));
+  return out;
+}
+
 /** Teste puro de conversão dos formatos de pesagem usados em tickets brasileiros. */
 function testarConversaoPesoTicketsFullTime(){
   var cases=[
@@ -609,7 +625,7 @@ function ftTicketAutoReviewCandidate_(d,tipoSelecionado){
   var gross=ftTicketParseBrazilianWeightNumber_(d.peso_bruto_kg),tare=ftTicketParseBrazilianWeightNumber_(d.tara_kg),net=ftTicketParseBrazilianWeightNumber_(d.peso_liquido_kg);
   if(isFinite(gross)&&gross>0&&isFinite(tare)&&tare>0&&isFinite(net)&&net>0){
     var unit=String(d.unidade_peso||'KG').toUpperCase(),factor=(unit.indexOf('TON')>=0||unit==='T')?1:0.001;
-    if(Math.abs((gross-tare-net)*factor)>0.05)return false;
+    if(Math.abs((gross-tare-net)*factor)>0.001)return false;
   }
   return true;
 }
@@ -632,12 +648,12 @@ function corrigirDadosReciboPortalMotoristaV2(token,reciboId,correcoes){
     if(!updated.numero_documento||!updated.placa_veiculo||!updated.peso_liquido_kg)throw new Error('Número, placa e peso líquido são obrigatórios.');
     ftTicketWeightTons_(updated);
     if(!meta.iaDadosOriginal)meta.iaDadosOriginal=JSON.parse(JSON.stringify(meta.iaDados));
+    tipo=String(fresh.row[fresh.map.TIPO_RECIBO]||'').toUpperCase();
+    if(String(updated.tipo_documento||'').toUpperCase()!==tipo)throw new Error('O tipo corrigido diverge do fluxo selecionado. Solicite revisão administrativa.');
     meta.historicoCorrecoesMotorista=meta.historicoCorrecoesMotorista||[];
     meta.historicoCorrecoesMotorista.push({em:new Date().toISOString(),motoristaId:exigirMotorista_(session),campos:allowed.filter(function(k){return Object.prototype.hasOwnProperty.call(correcoes,k);})});
     meta.iaDados=updated;meta.dadosConferidos=updated;meta.conferenciaAdmin='REVISADA_AUTOMATICAMENTE';meta.imagemLegivel=true;meta.dadosConfirmados=true;meta.revisaoManual=false;meta.validacaoAutomatica=true;meta.validacaoAutomaticaEm=new Date().toISOString();
     ftTicketSaveMeta_(fresh.sheet,fresh.rowNumber,fresh.map,meta);
-    tipo=String(fresh.row[fresh.map.TIPO_RECIBO]||'').toUpperCase();
-    if(String(updated.tipo_documento||'').toUpperCase()!==tipo)throw new Error('O tipo corrigido diverge do fluxo selecionado. Solicite revisão administrativa.');
   }finally{lock.releaseLock();}
   var result=tipo==='CARREGAMENTO'?confirmarTicketCarregamentoFullTime(token,reciboId):confirmarTicketDescargaFullTime(token,reciboId);
   return {ok:true,dados:updated,confirmacao:result,message:result.message||'Correções salvas e validadas.'};
