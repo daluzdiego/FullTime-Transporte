@@ -42,58 +42,101 @@ function testarCalculosCentroOperacoesFullTime() {
   Logger.log('FT_CENTRO_TESTE_CALCULOS '+JSON.stringify(result));
   return result;
 }
+
+/** Considera apenas uma movimentação por ID e somente após VIAGEM_CONCLUIDA=SIM. */
+function FT_CENTRO_completedMoves_(moves){
+  const seen=new Set();
+  return (moves||[]).filter(m=>{
+    const id=String(m.ID||'');
+    if(!id||seen.has(id)||String(m.VIAGEM_CONCLUIDA||'').toUpperCase()!=='SIM')return false;
+    seen.add(id);return true;
+  });
+}
+function testarPesoCentroSomenteAposDescargaFullTime(){
+  const pending=[{ID:'M1',TONELADAS:35,VIAGEM_CONCLUIDA:'NAO',QUANTIDADE_VIAGENS:0}];
+  const complete=[{ID:'M1',TONELADAS:35,VIAGEM_CONCLUIDA:'SIM',QUANTIDADE_VIAGENS:1}];
+  const duplicated=[{ID:'M1',TONELADAS:35,VIAGEM_CONCLUIDA:'SIM',QUANTIDADE_VIAGENS:1},{ID:'M1',TONELADAS:35,VIAGEM_CONCLUIDA:'SIM',QUANTIDADE_VIAGENS:1}];
+  const a=FT_CENTRO_completedMoves_(pending),b=FT_CENTRO_completedMoves_(complete),c=FT_CENTRO_completedMoves_(duplicated);
+  const result={ok:a.length===0&&b.reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0)===35&&c.length===1&&c.reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0)===35,casos:3,pesoPendente:0,pesoConcluido:35,pesoSemDuplicidade:35,modo:'SOMENTE_CALCULO_SEM_ESCRITA'};
+  Logger.log('FT_CENTRO_TESTE_PESO_APOS_DESCARGA '+JSON.stringify(result));return result;
+}
+
 function obterCentroOperacoesFullTime(token) {
-  const session=obterSessao_(token); exigirAdmin_(session);
-  const ops=FT_CENTRO_rows_('OPERACOES');
-  const parts=FT_CENTRO_rows_('PARTICIPACAO_OPERACOES');
-  const moves=FT_CENTRO_rows_('MOVIMENTACOES_OPERACAO');
-  const drivers=FT_CENTRO_rows_('MOTORISTAS');
-  const horses=FT_CENTRO_rows_('CAVALOS');
-  const trailers=FT_CENTRO_rows_('CARRETAS');
-  const sets=FT_CENTRO_rows_('CONJUNTOS');
-  const destinations=FT_CENTRO_rows_('DESTINOS_OPERACAO');
+  const session=obterSessao_(token);exigirAdmin_(session);
+  const ops=FT_CENTRO_rows_('OPERACOES'),parts=FT_CENTRO_rows_('PARTICIPACAO_OPERACOES'),moves=FT_CENTRO_rows_('MOVIMENTACOES_OPERACAO');
+  const drivers=FT_CENTRO_rows_('MOTORISTAS'),horses=FT_CENTRO_rows_('CAVALOS'),trailers=FT_CENTRO_rows_('CARRETAS');
+  const sets=FT_CENTRO_rows_('CONJUNTOS'),destinations=FT_CENTRO_rows_('DESTINOS_OPERACAO');
+  const rawTickets=FT_CENTRO_rows_('TICKETS');
+  const tickets=rawTickets.map(t=>{let meta={};try{meta=JSON.parse(String(t.METADADOS||'{}'));}catch(e){}return Object.assign({},t,{_meta:meta});});
   const byId=a=>Object.fromEntries(a.map(x=>[String(x.ID||''),x]));
-  const dBy=byId(drivers),hBy=byId(horses),tBy=byId(trailers),sBy=byId(sets);
-  const partById=byId(parts);
-  const currentOps=ops.filter(o=>String(o.STATUS||'').toUpperCase()!=='CANCELADA').map(o=>{
-    const id=String(o.ID||'');
-    const related=parts.filter(p=>String(p.OPERACAO_ID||'')===id && ['ATIVO','SAIU','EM_VIAGEM','ACEITA'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
-    const operationMoves=moves.filter(m=>String(m.OPERACAO_ID||'')===id);
-    const moved=operationMoves.reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0);
-    const planned=FT_CENTRO_num_(o.VOLUME_TOTAL_TONELADAS);
-    const progress=FT_CENTRO_progress_(planned,moved);
-    const remaining=progress.falta;
-    const overrun=progress.excedente;
-    const trips=operationMoves.reduce((n,m)=>n+FT_CENTRO_num_(m.QUANTIDADE_VIAGENS || (String(m.VIAGEM_CONCLUIDA||'').toUpperCase()==='SIM'?1:0)),0);
-    const driverMap={};
-    operationMoves.forEach(m=>{
-      const p=partById[String(m.PARTICIPACAO_ID||'')]||{};
-      const sid=String(m.CONJUNTO_ID||p.CONJUNTO_ID||'');
-      const set=sBy[sid]||{};
-      const did=String(set.MOTORISTA_ID||p.MOTORISTA_ID||'');
-      const driver=dBy[did]||{};
-      const key=did||String(driver.NOME_COMPLETO||'MOTORISTA_NAO_IDENTIFICADO');
-      if(!driverMap[key])driverMap[key]={motoristaId:did,nome:String(driver.NOME_COMPLETO||did||'Motorista não identificado'),toneladas:0,viagens:0};
-      driverMap[key].toneladas+=FT_CENTRO_num_(m.TONELADAS);
-      driverMap[key].viagens+=FT_CENTRO_num_(m.QUANTIDADE_VIAGENS || (String(m.VIAGEM_CONCLUIDA||'').toUpperCase()==='SIM'?1:0));
+  const dBy=byId(drivers),hBy=byId(horses),tBy=byId(trailers),sBy=byId(sets),partById=byId(parts),ticketById=byId(tickets);
+  const allOps=ops.filter(o=>String(o.STATUS||'').toUpperCase()!=='CANCELADA').map(o=>{
+    const id=String(o.ID||''),operationMoves=moves.filter(m=>String(m.OPERACAO_ID||'')===id);
+    const opTickets=tickets.filter(t=>String(t.OPERACAO_ID||'')===id);
+    const validUnloadTickets=opTickets.filter(t=>String(t.TIPO_RECIBO||'').toUpperCase()==='DESCARGA'&&t._meta.viagemValidada==='SIM');
+    const validLoadIds=new Set(validUnloadTickets.map(t=>String(t._meta.carregamentoVinculadoId||'')).filter(Boolean));
+    const validMovementIds=new Set(Array.from(validLoadIds).map(loadId=>String((ticketById[loadId]||{})._meta?.movimentacaoId||'')).filter(Boolean));
+    const linkedCompleted=validMovementIds.size>0?operationMoves.filter(m=>validMovementIds.has(String(m.ID||''))):FT_CENTRO_completedMoves_(operationMoves);
+    const completedMoves=FT_CENTRO_completedMoves_(linkedCompleted);
+    const moved=completedMoves.reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0);
+    const pendingMoves=operationMoves.filter(m=>String(m.VIAGEM_CONCLUIDA||'').toUpperCase()!=='SIM'&&FT_CENTRO_num_(m.TONELADAS)>0);
+    const pendingWeight=pendingMoves.reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0);
+    const planned=FT_CENTRO_num_(o.VOLUME_TOTAL_TONELADAS),progress=FT_CENTRO_progress_(planned,moved);
+    const trips=completedMoves.reduce((n,m)=>n+Math.max(1,FT_CENTRO_num_(m.QUANTIDADE_VIAGENS)),0);
+    const tripsPlanned=FT_CENTRO_num_(o.TOTAL_VIAGENS_PREVISTAS);
+    const expectedReceipts=tripsPlanned*2,receivedReceipts=opTickets.length;
+    const pendingReceipts=Math.max(0,expectedReceipts-receivedReceipts);
+    const related=parts.filter(p=>String(p.OPERACAO_ID||'')===id&&['ATIVO','SAIU','EM_VIAGEM','ACEITA','RETORNOU'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
+    const driverRows=related.map(p=>{
+      const sid=String(p.CONJUNTO_ID||''),set=sBy[sid]||{},did=String(set.MOTORISTA_ID||p.MOTORISTA_ID||''),driver=dBy[did]||{};
+      const pTickets=opTickets.filter(t=>String(t.PARTICIPACAO_ID||'')===String(p.ID||'')).sort((a,b)=>String(a.RECEBIDO_EM||'').localeCompare(String(b.RECEBIDO_EM||'')));
+      const latest=pTickets.length?pTickets[pTickets.length-1]:null;
+      let route='Aguardando ticket de carregamento';
+      if(latest){
+        const type=String(latest.TIPO_RECIBO||'').toUpperCase(),st=String(latest.STATUS||'').toUpperCase();
+        if(type==='CARREGAMENTO'&&st==='AGUARDANDO_CONFERENCIA')route='Carregamento enviado · aguardando conferência';
+        else if(type==='CARREGAMENTO'&&['CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA'].includes(st))route='Em deslocamento para o destino';
+        else if(type==='DESCARGA'&&st==='AGUARDANDO_CONFERENCIA')route='Descarga enviada · em deslocamento para a origem';
+        else if(type==='DESCARGA'&&st==='VIAGEM_VALIDADA')route='Viagem concluída · aguardando próxima carga';
+        else if(st==='REJEITADO')route='Recibo rejeitado · aguardando nova foto';
+        else if(st==='AGUARDANDO_ANALISE_IA'||st==='ANALISANDO_IA')route='Recibo em análise';
+      }
+      const pMoves=completedMoves.filter(m=>String(m.PARTICIPACAO_ID||'')===String(p.ID||''));
+      const pReceipts=pTickets.length;
+      return {participacaoId:String(p.ID||''),conjuntoId:sid,motorista:String(driver.NOME_COMPLETO||did||'Motorista não identificado'),motoristaId:did,
+        cavaloPlaca:String((hBy[String(set.CAVALO_ID||'')]||{}).PLACA||''),carretaMeio:String((tBy[String(set.CARRETA_MEIO_ID||'')]||{}).PLACA||''),carretaFinal:String((tBy[String(set.CARRETA_FINAL_ID||'')]||{}).PLACA||''),
+        destinoOperacaoId:String(p.DESTINO_OPERACAO_ID||''),destinoOperacaoNome:String(p.DESTINO_OPERACAO_NOME||''),status:String(p.STATUS_PARTICIPACAO||''),
+        saida:String(p.SAIDA_EM||''),retorno:String(p.RETORNO_EM||''),trajetoStatus:route,viagensConcluidas:pMoves.length,recibosRecebidos:pReceipts,
+        recibosEsperados:Math.max(2,FT_CENTRO_num_(p.VIAGENS_PREVISTAS)*2),ultimaAtualizacao:latest?String(latest.RECEBIDO_EM||''):String(p.RETORNO_EM||p.SAIDA_EM||'—')};
     });
     const opDestinations=destinations.filter(d=>String(d.OPERACAO_ID||'')===id).map(d=>{
-      const destId=String(d.ID||'');
-      const delivered=operationMoves.filter(m=>String(m.ID_DESTINO||'')===destId).reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0);
+      const destId=String(d.ID||''),delivered=completedMoves.filter(m=>String(m.ID_DESTINO||'')===destId).reduce((n,m)=>n+FT_CENTRO_num_(m.TONELADAS),0);
       const destPlanned=FT_CENTRO_num_(d.VOLUME_PREVISTO_TONELADAS);
       return {id:destId,cliente:String(d.CLIENTE_DESTINO||''),local:String(d.LOCAL_ENTREGA||''),previsto:destPlanned,carregado:delivered,falta:Math.max(0,destPlanned-delivered),excedente:Math.max(0,delivered-destPlanned),status:String(d.STATUS||'')};
     });
-    return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status:String(o.STATUS||''),data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,saldo:remaining,excedente:overrun,percentualCarregado:progress.percentual,viagensPrevistas:FT_CENTRO_num_(o.TOTAL_VIAGENS_PREVISTAS),viagensRealizadas:trips,conjuntos:related.map(p=>{
-      const sid=String(p.CONJUNTO_ID||''),s=sBy[sid]||{},did=String(s.MOTORISTA_ID||p.MOTORISTA_ID||''),h=hBy[String(s.CAVALO_ID||'')]||{},t1=tBy[String(s.CARRETA_MEIO_ID||'')]||{},t2=tBy[String(s.CARRETA_FINAL_ID||'')]||{};
-      const trailerTare=FT_CENTRO_num_(t1.TARA_TONELADAS)+FT_CENTRO_num_(t2.TARA_TONELADAS);
-      const trailerCap=FT_CENTRO_num_(t1.CAPACIDADE_CARGA_TONELADAS)+FT_CENTRO_num_(t2.CAPACIDADE_CARGA_TONELADAS);
-      return {participacaoId:String(p.ID||''),conjuntoId:sid,motorista:dBy[did]?.NOME_COMPLETO||did,cavaloPlaca:String(h.PLACA||''),carretaMeio:String(t1.PLACA||''),carretaFinal:String(t2.PLACA||''),carretasTara:trailerTare,carretasCapacidade:trailerCap,taraTotal:FT_CENTRO_num_(h.TARA_TONELADAS)+trailerTare,capacidadeUtil:FT_CENTRO_num_(s.CAPACIDADE_UTIL_TONELADAS),toneladasCarregadas:FT_CENTRO_num_(p.TONELADAS_MOVIMENTADAS),destinoOperacaoId:String(p.DESTINO_OPERACAO_ID||''),destinoOperacaoNome:String(p.DESTINO_OPERACAO_NOME||''),status:String(p.STATUS_PARTICIPACAO||''),saida:String(p.SAIDA_EM||''),retorno:String(p.RETORNO_EM||'')};
-    }),motoristas:Object.values(driverMap).sort((a,b)=>b.toneladas-a.toneladas),destinos:opDestinations};
+    const noActiveDrivers=!parts.some(p=>String(p.OPERACAO_ID||'')===id&&['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
+    const sugestaoConclusao=tripsPlanned>0&&trips>=tripsPlanned&&pendingMoves.length===0&&pendingReceipts===0&&noActiveDrivers;
+    const status=String(o.STATUS||'');
+    return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status,data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),
+      distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,
+      toneladasAguardandoDescarga:pendingWeight,saldo:FT_CENTRO_num_(o.SALDO_TONELADAS),excedente:progress.excedente,percentualCarregado:progress.percentual,
+      viagensPrevistas:tripsPlanned,viagensRealizadas:trips,recibosEsperados:expectedReceipts,recibosRecebidos:receivedReceipts,recibosPendentes:pendingReceipts,
+      sugestaoConclusao:sugestaoConclusao,conjuntos:driverRows,destinos:opDestinations,motoristas:driverRows};
   });
-  const totalTon=currentOps.reduce((n,o)=>n+o.toneladasMovimentadas,0);
-  return {user:session,atualizadoEm:new Date().toISOString(),indicadores:{operacoesAtuais:currentOps.filter(o=>['ABERTA','EM_ANDAMENTO','EM_EXECUCAO','EM TRANSPORTE'].includes(o.status.toUpperCase())).length,conjuntosEmOperacao:currentOps.reduce((n,o)=>n+o.conjuntos.length,0),viagensPendentes:currentOps.reduce((n,o)=>n+Math.max(0,o.viagensPrevistas-o.viagensRealizadas),0),toneladasMovimentadas:totalTon,volumePrevisto:currentOps.reduce((n,o)=>n+o.volumeTotal,0),volumeRestante:currentOps.reduce((n,o)=>n+o.saldo,0)},operacoes:currentOps};
+  const activeStatuses=['ABERTA','EM_ANDAMENTO','EM_EXECUCAO','EM TRANSPORTE','SUSPENSA','CONCLUSAO_PENDENTE'];
+  const active=allOps.filter(o=>activeStatuses.includes(String(o.status||'').toUpperCase()));
+  const future=allOps.filter(o=>['PLANEJADA','PROGRAMADA','AGENDADA'].includes(String(o.status||'').toUpperCase()));
+  const done=allOps.filter(o=>['CONCLUIDA','CONCLUÍDA','ENCERRADA'].includes(String(o.status||'').toUpperCase()));
+  const cancelled=ops.filter(o=>String(o.STATUS||'').toUpperCase()==='CANCELADA').map(o=>({id:String(o.ID||''),nome:String(o.NOME_OPERACAO||''),status:String(o.STATUS||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),conjuntos:[],viagensPrevistas:0,viagensRealizadas:0,volumeTotal:0,toneladasMovimentadas:0,saldo:0}));
+  const totalTon=active.reduce((n,o)=>n+o.toneladasMovimentadas,0),driversActive=active.reduce((n,o)=>n+o.conjuntos.length,0);
+  return {user:session,atualizadoEm:new Date().toISOString(),indicadores:{
+    operacoesEmAndamento:active.filter(o=>['EM_ANDAMENTO','EM_EXECUCAO','EM TRANSPORTE'].includes(String(o.status||'').toUpperCase())).length,
+    motoristasEmOperacao:driversActive,viagensPendentes:active.reduce((n,o)=>n+Math.max(0,o.viagensPrevistas-o.viagensRealizadas),0),
+    toneladasMovimentadas:totalTon,volumePrevisto:active.reduce((n,o)=>n+o.volumeTotal,0),volumeRestante:active.reduce((n,o)=>n+o.saldo,0),
+    recibosEsperados:active.reduce((n,o)=>n+o.recibosEsperados,0),recibosRecebidos:active.reduce((n,o)=>n+o.recibosRecebidos,0),
+    recibosPendentes:active.reduce((n,o)=>n+o.recibosPendentes,0),toneladasAguardandoDescarga:active.reduce((n,o)=>n+o.toneladasAguardandoDescarga,0)
+  },operacoes:active,futuras:future,concluidas:done,canceladas:cancelled};
 }
-
 
 /**
  * Migração aditiva dos campos logísticos da operação.
