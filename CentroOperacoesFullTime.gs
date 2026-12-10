@@ -61,14 +61,15 @@ function FT_CENTRO_completedMoves_(moves){
   });
 }
 function FT_CENTRO_canCloseOperation_(op){
-  return !!op&&FT_CENTRO_num_(op.viagensPrevistas)>0&&FT_CENTRO_num_(op.viagensRealizadas)>=FT_CENTRO_num_(op.viagensPrevistas)&&FT_CENTRO_num_(op.recibosPendentes)===0&&FT_CENTRO_num_(op.toneladasAguardandoDescarga)===0;
+  return !!op&&FT_CENTRO_num_(op.viagensPrevistas)>0&&FT_CENTRO_num_(op.viagensRealizadas)>=FT_CENTRO_num_(op.viagensPrevistas)&&FT_CENTRO_num_(op.recibosPendentes)===0&&FT_CENTRO_num_(op.recibosAguardandoConferencia)===0&&FT_CENTRO_num_(op.toneladasAguardandoDescarga)===0;
 }
 function testarRegraEncerramentoCentroFullTime(){
   const ready={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:0,toneladasAguardandoDescarga:0,motoristasRetornando:1};
-  const missing={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:1,toneladasAguardandoDescarga:0};
+  const missing={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:1,recibosAguardandoConferencia:0,toneladasAguardandoDescarga:0};
+  const review={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:0,recibosAguardandoConferencia:1,toneladasAguardandoDescarga:0};
   const pending={viagensPrevistas:15,viagensRealizadas:15,recibosPendentes:0,toneladasAguardandoDescarga:35};
   const trips={viagensPrevistas:15,viagensRealizadas:14,recibosPendentes:0,toneladasAguardandoDescarga:0};
-  const result={ok:FT_CENTRO_canCloseOperation_(ready)&&!FT_CENTRO_canCloseOperation_(missing)&&!FT_CENTRO_canCloseOperation_(pending)&&!FT_CENTRO_canCloseOperation_(trips),testes:4,permiteEncerrarComMotoristaRetornando:FT_CENTRO_canCloseOperation_(ready),bloqueiaReciboPendente:!FT_CENTRO_canCloseOperation_(missing),bloqueiaPesoPendente:!FT_CENTRO_canCloseOperation_(pending),bloqueiaViagemFaltante:!FT_CENTRO_canCloseOperation_(trips)};
+  const result={ok:FT_CENTRO_canCloseOperation_(ready)&&!FT_CENTRO_canCloseOperation_(missing)&&!FT_CENTRO_canCloseOperation_(review)&&!FT_CENTRO_canCloseOperation_(pending)&&!FT_CENTRO_canCloseOperation_(trips),testes:5,permiteEncerrarComMotoristaRetornando:FT_CENTRO_canCloseOperation_(ready),bloqueiaReciboPendente:!FT_CENTRO_canCloseOperation_(missing),bloqueiaConferenciaPendente:!FT_CENTRO_canCloseOperation_(review),bloqueiaPesoPendente:!FT_CENTRO_canCloseOperation_(pending),bloqueiaViagemFaltante:!FT_CENTRO_canCloseOperation_(trips)};
   Logger.log('FT_CENTRO_TESTE_ENCERRAMENTO '+JSON.stringify(result));return result;
 }
 
@@ -107,6 +108,7 @@ function obterCentroOperacoesFullTime(token) {
     const tripsPlanned=FT_CENTRO_num_(o.TOTAL_VIAGENS_PREVISTAS);
     const expectedReceipts=tripsPlanned*2,receivedReceipts=opTickets.filter(t=>String(t.STATUS||'').toUpperCase()!=='REJEITADO').length;
     const rejectedReceipts=opTickets.filter(t=>String(t.STATUS||'').toUpperCase()==='REJEITADO').length;
+    const receiptsAwaitingReview=opTickets.filter(t=>['AGUARDANDO_CONFERENCIA','AGUARDANDO_ANALISE_IA','ANALISANDO_IA','ERRO'].includes(String(t.STATUS||'').toUpperCase())).length;
     const pendingReceipts=Math.max(0,expectedReceipts-receivedReceipts);
     const related=parts.filter(p=>String(p.OPERACAO_ID||'')===id&&['ATIVO','SAIU','EM_VIAGEM','ACEITA','RETORNOU'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
     const driverRows=related.map(p=>{
@@ -140,7 +142,7 @@ function obterCentroOperacoesFullTime(token) {
     return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status,data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),
       distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,
       toneladasAguardandoDescarga:pendingWeight,saldo:progress.falta,excedente:progress.excedente,percentualCarregado:progress.percentual,
-      viagensPrevistas:tripsPlanned,viagensRealizadas:trips,recibosEsperados:expectedReceipts,recibosRecebidos:receivedReceipts,recibosPendentes:pendingReceipts,recibosRejeitados:rejectedReceipts,
+      viagensPrevistas:tripsPlanned,viagensRealizadas:trips,recibosEsperados:expectedReceipts,recibosRecebidos:receivedReceipts,recibosPendentes:pendingReceipts,recibosRejeitados:rejectedReceipts,recibosAguardandoConferencia:receiptsAwaitingReview,
       sugestaoConclusao:sugestaoConclusao,conjuntos:driverRows,destinos:opDestinations,motoristas:driverRows};
   });
   const activeStatuses=['ABERTA','EM_ANDAMENTO','EM_EXECUCAO','EM TRANSPORTE','SUSPENSA','CONCLUSAO_PENDENTE'];
@@ -228,6 +230,7 @@ function confirmarConclusaoOperacaoFullTime(token, operacaoId, justificativa) {
     if(!op) throw new Error('Não foi possível conferir os indicadores da operação.');
     if(op.viagensRealizadas < op.viagensPrevistas) throw new Error('Viagens realizadas ('+op.viagensRealizadas+') abaixo das previstas ('+op.viagensPrevistas+'). Confira as movimentações antes do encerramento.');
     if(Number(op.recibosPendentes||0)>0) throw new Error('Ainda faltam '+op.recibosPendentes+' recibo(s) dos '+op.recibosEsperados+' esperados.');
+    if(Number(op.recibosAguardandoConferencia||0)>0) throw new Error('Existem '+op.recibosAguardandoConferencia+' recibo(s) aguardando conferência ou leitura. Autorize ou rejeite todos antes de encerrar.');
     if(Number(op.toneladasAguardandoDescarga||0)>0) throw new Error('Ainda existem toneladas aguardando confirmação de descarga. A operação permanece ativa.');
     // A decisão final de encerrar é do administrador. Os motoristas podem estar no retorno
     // à origem após a última descarga; isso não impede encerrar a operação de entregas.
