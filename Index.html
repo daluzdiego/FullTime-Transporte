@@ -290,7 +290,7 @@
   .portal-offer-details>div>strong{display:block;margin-bottom:4px;color:#42566f;font-size:12px;font-weight:750}
   .portal-offer-details>div>div{color:#263b53;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
   @media(max-width:700px){#content .portal-offer-details{grid-template-columns:minmax(0,1fr)!important;row-gap:9px!important;column-gap:0!important}}
-  .portal-receipt-area{margin-top:14px;padding:12px;border:1px solid #dbe6f4;border-radius:12px;background:#f7faff}.portal-receipt-form{display:grid;gap:10px;margin-top:10px;padding:12px;background:#fff;border-radius:10px}.receipt-camera-actions{display:flex;gap:8px;flex-wrap:wrap}.receipt-type-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.receipt-type-btn{display:flex;align-items:center;justify-content:center;gap:9px;min-height:58px!important;padding:12px!important;border:2px solid #d7e1ed!important;border-radius:12px!important;background:#f8fafc!important;color:#334155!important;font-weight:800!important}.receipt-type-btn.receipt-type-loading.is-selected{background:#e9f8ef!important;border-color:#159447!important;color:#126b35!important}.receipt-type-btn.receipt-type-unloading.is-selected{background:#eaf1ff!important;border-color:#2860d8!important;color:#1746aa!important}.receipt-type-mismatch{border:1px solid #f3c66b!important;background:#fff8e8!important;color:#70450c!important}@media(max-width:520px){.receipt-type-actions{grid-template-columns:minmax(0,1fr)}}.receipt-photo-preview{min-height:50px;display:grid;gap:6px;align-items:center;padding:8px;border:1px dashed #b8c8dc;border-radius:10px}.receipt-photo-preview img{max-width:100%;max-height:260px;object-fit:contain;border-radius:8px}.receipt-ai-result{display:grid;gap:7px;padding:12px;margin-top:10px;background:#f2f6fb;border-radius:10px;overflow-wrap:anywhere}.receipt-ai-result>div{padding:4px 0;border-bottom:1px solid #dbe3ed}.portal-receipt-form button{min-height:44px;max-width:100%}
+  .portal-receipt-area{margin-top:14px;padding:12px;border:1px solid #dbe6f4;border-radius:12px;background:#f7faff}.portal-receipt-form{display:grid;gap:10px;margin-top:10px;padding:12px;background:#fff;border-radius:10px}.receipt-camera-actions{display:flex;gap:8px;flex-wrap:wrap}.ft-camera-overlay{position:fixed;inset:0;z-index:99999;background:rgba(4,12,24,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:12px}.ft-camera-video{display:block;width:100%;max-width:560px;max-height:72vh;object-fit:contain;background:#000;border-radius:12px}.ft-camera-controls{display:flex;gap:12px;width:100%;max-width:560px}.ft-camera-controls button{flex:1;min-height:50px;font-size:16px}.ft-camera-hint{color:#fff;text-align:center;font-size:14px;max-width:560px}.receipt-type-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.receipt-type-btn{display:flex;align-items:center;justify-content:center;gap:9px;min-height:58px!important;padding:12px!important;border:2px solid #d7e1ed!important;border-radius:12px!important;background:#f8fafc!important;color:#334155!important;font-weight:800!important}.receipt-type-btn.receipt-type-loading.is-selected{background:#e9f8ef!important;border-color:#159447!important;color:#126b35!important}.receipt-type-btn.receipt-type-unloading.is-selected{background:#eaf1ff!important;border-color:#2860d8!important;color:#1746aa!important}.receipt-type-mismatch{border:1px solid #f3c66b!important;background:#fff8e8!important;color:#70450c!important}@media(max-width:520px){.receipt-type-actions{grid-template-columns:minmax(0,1fr)}}.receipt-photo-preview{min-height:50px;display:grid;gap:6px;align-items:center;padding:8px;border:1px dashed #b8c8dc;border-radius:10px}.receipt-photo-preview img{max-width:100%;max-height:260px;object-fit:contain;border-radius:8px}.receipt-ai-result{display:grid;gap:7px;padding:12px;margin-top:10px;background:#f2f6fb;border-radius:10px;overflow-wrap:anywhere}.receipt-ai-result>div{padding:4px 0;border-bottom:1px solid #dbe3ed}.portal-receipt-form button{min-height:44px;max-width:100%}
 </style>
 </head>
 <body>
@@ -724,7 +724,7 @@
       const destino=(destinos||[]).find(d=>String(d.id)===String(offer.destinoOperacaoId||''));
       if(!destino){host.dataset.loaded='1';host.classList.add('is-open');host.innerHTML='<div class="notice">Seu destino ainda não está definido nesta operação. Avise o administrador antes de enviar o ticket.</div>';return;}
       host.dataset.loaded='1';host.classList.add('is-open');
-      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="document.getElementById(\'receipt-camera-'+esc(participacaoId)+'\').click()">📷 Tirar foto agora</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" aria-label="Fotografar ticket com câmera traseira" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Os dados serão conferidos pelo administrador antes de qualquer contabilização.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
+      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="abrirCameraReciboPortal('+JSON.stringify(participacaoId)+','+JSON.stringify(operacaoId)+')">📷 Abrir câmera traseira</button></div><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Os dados serão conferidos pelo administrador antes de qualquer contabilização.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
       host.querySelectorAll('[data-receipt-type]').forEach(button=>button.addEventListener('click',()=>selecionarTipoReciboPortal(participacaoId,button.dataset.receiptType)));
     }).withFailureHandler(e=>{host.classList.remove('is-loading');host.classList.add('is-open');host.innerHTML='<div class="notice">'+esc(e.message||'Não foi possível consultar o destino.')+'</div>';}).listarDestinosPortalMotoristaFullTime(authToken,operacaoId,participacaoId);
   }
@@ -742,6 +742,62 @@
     });
   }
 
+  var ftReceiptCameraStream=null,ftReceiptCameraContext=null;
+  function fecharCameraReciboPortal(){
+    if(ftReceiptCameraStream){ftReceiptCameraStream.getTracks().forEach(function(t){try{t.stop();}catch(_){}});ftReceiptCameraStream=null;}
+    var modal=document.getElementById('ft-receipt-camera-modal');if(modal)modal.remove();
+  }
+  async function abrirCameraReciboPortal(participacaoId,operacaoId){
+    var host=document.getElementById('portal-receipt-'+participacaoId),form=host&&host.querySelector('form'),error=form&&form.querySelector('.portal-receipt-error');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){if(error)error.textContent='Seu navegador não permite abrir a câmera diretamente. Atualize o Chrome e autorize o acesso à câmera.';return;}
+    fecharCameraReciboPortal();
+    var modal=document.createElement('div');modal.id='ft-receipt-camera-modal';modal.className='ft-camera-overlay';
+    modal.innerHTML='<div class="ft-camera-hint">Câmera traseira · enquadre todo o ticket e mantenha o celular firme.</div><video id="ft-receipt-camera-video" class="ft-camera-video" autoplay playsinline muted></video><div class="ft-camera-controls"><button class="btn btn-secondary" type="button" onclick="fecharCameraReciboPortal()">Cancelar</button><button class="btn btn-primary" type="button" id="ft-receipt-camera-capture" onclick="capturarFotoReciboPortal()">Fotografar ticket</button></div><div class="ft-camera-hint" id="ft-receipt-camera-status">Solicitando acesso à câmera traseira…</div>';
+    document.body.appendChild(modal);ftReceiptCameraContext={participacaoId:String(participacaoId),operacaoId:String(operacaoId)};
+    try{
+      ftReceiptCameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'environment'},width:{ideal:1280,max:1280},height:{ideal:1600,max:1600},frameRate:{ideal:15,max:20}}});
+      var video=document.getElementById('ft-receipt-camera-video');if(!video)throw new Error('A janela da câmera foi fechada.');
+      video.srcObject=ftReceiptCameraStream;await video.play();
+      var status=document.getElementById('ft-receipt-camera-status');if(status)status.textContent='Câmera traseira pronta. Confira o enquadramento e fotografe.';
+    }catch(e){
+      fecharCameraReciboPortal();
+      if(error)error.textContent=(e&&e.name==='NotAllowedError')?'O acesso à câmera foi bloqueado. Permita a câmera para este site nas configurações do navegador.':(e&&e.name==='OverconstrainedError')?'Não foi possível selecionar a câmera traseira deste aparelho. Verifique a permissão e tente novamente.':'Não foi possível abrir a câmera traseira: '+(e&&e.message?e.message:'erro do navegador')+'.';
+    }
+  }
+  async function capturarFotoReciboPortal(){
+    var video=document.getElementById('ft-receipt-camera-video'),button=document.getElementById('ft-receipt-camera-capture');
+    if(!video||!video.videoWidth||!video.videoHeight||!ftReceiptCameraContext)return;
+    if(button)button.disabled=true;var canvas=null;
+    try{
+      var vw=video.videoWidth,vh=video.videoHeight,scale=Math.min(1,1600/Math.max(vw,vh)),width=Math.max(1,Math.round(vw*scale)),height=Math.max(1,Math.round(vh*scale));
+      canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+      var ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw new Error('Não foi possível preparar a foto.');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(video,0,0,width,height);
+      var blob=await new Promise(function(resolve){canvas.toBlob(resolve,'image/jpeg',0.68);});
+      if(!blob)throw new Error('O navegador não conseguiu gerar a foto.');
+      if(blob.size>2400*1024)blob=await new Promise(function(resolve){canvas.toBlob(resolve,'image/jpeg',0.52);});
+      if(!blob||blob.size>2400*1024)throw new Error('A foto ficou acima de 2,4 MB. Aproxime o celular do ticket e tente novamente.');
+      var context=ftReceiptCameraContext;fecharCameraReciboPortal();await processarBlobFotoReciboPortal(blob,context.participacaoId,context.operacaoId);
+    }catch(e){
+      if(button)button.disabled=false;var context=ftReceiptCameraContext;
+      if(context){var host=document.getElementById('portal-receipt-'+context.participacaoId),form=host&&host.querySelector('form'),error=form&&form.querySelector('.portal-receipt-error');if(error)error.textContent=e&&e.message?e.message:'Não foi possível capturar a foto.';}
+    }finally{if(canvas){canvas.width=1;canvas.height=1;canvas=null;}}
+  }
+  async function processarBlobFotoReciboPortal(blob,participacaoId,operacaoId){
+    var host=document.getElementById('portal-receipt-'+participacaoId),form=host&&host.querySelector('form');if(!form)throw new Error('Formulário do comprovante não encontrado.');
+    var error=form.querySelector('.portal-receipt-error'),preview=document.getElementById('receipt-photo-preview-'+participacaoId),controls=form.querySelectorAll('button');controls.forEach(function(b){b.disabled=true;});
+    var previewUrl='';
+    try{
+      if(!blob||!blob.size||blob.size>2400*1024)throw new Error('A foto está vazia ou excede 2,4 MB.');
+      previewUrl=URL.createObjectURL(blob);
+      if(preview){if(preview.dataset.objectUrl)URL.revokeObjectURL(preview.dataset.objectUrl);preview.dataset.objectUrl=previewUrl;preview.innerHTML='<img alt="Prévia do ticket fotografado" src="'+previewUrl+'"><span>Foto capturada pela câmera traseira · imagem reduzida</span>';}
+      if(error)error.textContent='Preparando foto reduzida para envio…';
+      var dataUrl=await new Promise(function(resolve,reject){var reader=new FileReader();reader.onerror=function(){reject(new Error('Não foi possível preparar a foto para envio.'));};reader.onload=function(){resolve(String(reader.result||''));};reader.readAsDataURL(blob);});
+      if(!dataUrl||dataUrl.indexOf('data:image/jpeg;base64,')!==0)throw new Error('A foto capturada ficou inválida.');
+      form.elements.fotoBase64.value=dataUrl;dataUrl=null;form.elements.mimeType.value='image/jpeg';form.elements.nomeArquivo.value='ticket-'+Date.now()+'.jpg';
+      if(error)error.textContent='Enviando foto reduzida para leitura…';enviarReciboPortal(participacaoId,operacaoId);
+    }catch(e){if(previewUrl)URL.revokeObjectURL(previewUrl);controls.forEach(function(b){b.disabled=false;});if(error)error.textContent=e&&e.message?e.message:'Não foi possível preparar a foto.';}
+  }
   async function prepararFotoReciboPortal(fileInput,participacaoId,operacaoId){
     const selectedFile=fileInput&&fileInput.files&&fileInput.files.length?fileInput.files.item(0):null;
     if(!selectedFile)return;
