@@ -104,12 +104,11 @@ function obterCentroOperacoesFullTime(token) {
       let route='Aguardando ticket de carregamento';
       if(latest){
         const type=String(latest.TIPO_RECIBO||'').toUpperCase(),st=String(latest.STATUS||'').toUpperCase();
-        if(type==='CARREGAMENTO'&&st==='AGUARDANDO_CONFERENCIA')route='Carregamento enviado · aguardando conferência';
-        else if(type==='CARREGAMENTO'&&['CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA'].includes(st))route='Em deslocamento para o destino';
-        else if(type==='DESCARGA'&&st==='AGUARDANDO_CONFERENCIA')route='Descarga enviada · em deslocamento para a origem';
+        if(st==='REJEITADO')route='Recibo rejeitado · aguardando nova foto';
         else if(type==='DESCARGA'&&st==='VIAGEM_VALIDADA')route='Viagem concluída · aguardando próxima carga';
-        else if(st==='REJEITADO')route='Recibo rejeitado · aguardando nova foto';
-        else if(st==='AGUARDANDO_ANALISE_IA'||st==='ANALISANDO_IA')route='Recibo em análise';
+        else if(type==='DESCARGA')route='Em deslocamento para a origem · descarga enviada';
+        else if(type==='CARREGAMENTO'&&['AGUARDANDO_ANALISE_IA','ANALISANDO_IA','AGUARDANDO_CONFERENCIA'].includes(st))route='Em deslocamento para o destino · carregamento enviado';
+        else if(type==='CARREGAMENTO'&&['CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA'].includes(st))route='Em deslocamento para o destino';
       }
       const pMoves=completedMoves.filter(m=>String(m.PARTICIPACAO_ID||'')===String(p.ID||''));
       const pReceipts=pTickets.length;
