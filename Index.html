@@ -876,7 +876,9 @@
     const tipoSelecionado=form.elements.tipoRecibo.value;
     error.textContent='Enviando a foto…';
     const data={operacaoId:operacaoId,participacaoId:participacaoId,tipoRecibo:tipoSelecionado,mimeType:'image/jpeg',nomeArquivo:form.elements.nomeArquivo.value,base64:dataUrl,observacoes:''};
+    form.elements.fotoBase64.value='';
     google.script.run.withSuccessHandler(upload=>{
+      data.base64='';
       error.textContent='Foto salva. Iniciando leitura automática…';
       if(preview)preview.innerHTML='<span>Foto recebida · a IA está lendo o comprovante…</span>';
       google.script.run.withSuccessHandler(result=>{
