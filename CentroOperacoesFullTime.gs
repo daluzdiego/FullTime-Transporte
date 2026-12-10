@@ -123,8 +123,7 @@ function obterCentroOperacoesFullTime(token) {
       const destPlanned=FT_CENTRO_num_(d.VOLUME_PREVISTO_TONELADAS);
       return {id:destId,cliente:String(d.CLIENTE_DESTINO||''),local:String(d.LOCAL_ENTREGA||''),previsto:destPlanned,carregado:delivered,falta:Math.max(0,destPlanned-delivered),excedente:Math.max(0,delivered-destPlanned),status:String(d.STATUS||'')};
     });
-    const noActiveDrivers=!parts.some(p=>String(p.OPERACAO_ID||'')===id&&['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
-    const sugestaoConclusao=tripsPlanned>0&&trips>=tripsPlanned&&pendingLoadTickets.length===0&&pendingReceipts===0&&noActiveDrivers;
+    const sugestaoConclusao=tripsPlanned>0&&trips>=tripsPlanned&&pendingLoadTickets.length===0&&pendingReceipts===0;
     const status=String(o.STATUS||'');
     return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status,data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),
       distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,
@@ -212,13 +211,14 @@ function confirmarConclusaoOperacaoFullTime(token, operacaoId, justificativa) {
     if(row<2) throw new Error('Operação não encontrada.');
     const status=String(record[map.STATUS]||'').trim().toUpperCase();
     if(!['EM_ANDAMENTO','ABERTA'].includes(status)) throw new Error('A operação não pode ser encerrada no status '+status+'.');
-    const parts = FT_CENTRO_rows_('PARTICIPACAO_OPERACOES');
-    const active = parts.filter(p=>String(p.OPERACAO_ID||'')===operacaoId && ['OFERTADA','ACEITA','ATIVO','SAIU','EM_VIAGEM'].includes(String(p.STATUS_PARTICIPACAO||'').toUpperCase()));
-    if(active.length) throw new Error('Ainda existem '+active.length+' participação(ões) pendente(s) ou ativa(s). Resolva as convocações antes de encerrar.');
     const center = obterCentroOperacoesFullTime(token);
     const op = (center.operacoes||[]).find(o=>String(o.id)===operacaoId);
     if(!op) throw new Error('Não foi possível conferir os indicadores da operação.');
     if(op.viagensRealizadas < op.viagensPrevistas) throw new Error('Viagens realizadas ('+op.viagensRealizadas+') abaixo das previstas ('+op.viagensPrevistas+'). Confira as movimentações antes do encerramento.');
+    if(Number(op.recibosPendentes||0)>0) throw new Error('Ainda faltam '+op.recibosPendentes+' recibo(s) dos '+op.recibosEsperados+' esperados.');
+    if(Number(op.toneladasAguardandoDescarga||0)>0) throw new Error('Ainda existem toneladas aguardando confirmação de descarga. A operação permanece ativa.');
+    // A decisão final de encerrar é do administrador. Os motoristas podem estar no retorno
+    // à origem após a última descarga; isso não impede encerrar a operação de entregas.
     sh.getRange(row,map.STATUS+1).setValue('CONCLUIDA');
     if(map.CONCLUIDA_EM!==undefined) sh.getRange(row,map.CONCLUIDA_EM+1).setValue(new Date());
     if(typeof auditar_==='function') auditar_(session,'ENCERRAR_OPERACAO','OPERACAO',operacaoId,justificativa+' | carregado='+op.toneladasMovimentadas+' t | saldo residual='+op.saldo+' t');
