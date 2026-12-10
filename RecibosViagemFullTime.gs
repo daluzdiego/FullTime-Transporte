@@ -619,8 +619,10 @@ function ftTicketValidarPlacaConjunto_(ss,opId,partId,dados){
 function confirmarTicketCarregamentoFullTime(token,reciboId){
   var session=obterSessao_(token);exigirAdmin_(session);var ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map,row=ticket.row,rn=ticket.rowNumber;
   if(String(row[map.TIPO_RECIBO]||'').toUpperCase()!=='CARREGAMENTO')throw new Error('Este comprovante não é um ticket de carregamento.');
-  var meta=ftTicketJsonMeta_(row,map),ai=ftTicketRequireHumanReview_(session,ticket);
+  var meta=ftTicketJsonMeta_(row,map);
   if(meta.contabilizacaoPeso==='CONFIRMADA')return {ok:true,jaContabilizado:true,message:'Carregamento já estava contabilizado. O peso não foi lançado novamente.'};
+  if(meta.conferenciaAdmin==='APROVADA'&&meta.contabilizacaoPeso==='PENDENTE_DESCARGA'&&meta.statusFluxo==='AGUARDANDO_TICKET_DESCARGA')return {ok:true,jaConferido:true,viagemAguardandoDescarga:true,message:'Carregamento já conferido. O peso continua pendente até a autorização da descarga.'};
+  var ai=ftTicketRequireHumanReview_(session,ticket);
   if(String(row[map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA'||!meta.iaDados)throw new Error('A leitura da IA precisa estar concluída antes da confirmação.');
   if(String(ai.tipo_documento||'').toUpperCase()!=='CARREGAMENTO')throw new Error('A IA não classificou este documento como ticket de carregamento.');
   if(!ai.numero_documento||!ai.placa_veiculo||!ai.peso_liquido_kg)throw new Error('Número, placa e peso líquido precisam estar revisados antes da autorização.');
@@ -676,8 +678,9 @@ function confirmarTicketDescargaFullTime(token,reciboId){
   var session=obterSessao_(token);exigirAdmin_(session);var ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map;
   var row=ticket.row,rn=ticket.rowNumber;
   if(String(row[map.TIPO_RECIBO]||'').toUpperCase()!=='DESCARGA')throw new Error('Este comprovante não é um ticket de descarga.');
-  var meta=ftTicketJsonMeta_(row,map),ai=ftTicketRequireHumanReview_(session,ticket);
+  var meta=ftTicketJsonMeta_(row,map);
   if(meta.viagemValidada==='SIM')return {ok:true,jaValidada:true,message:'Esta viagem já foi validada. Nenhum saldo foi alterado.'};
+  var ai=ftTicketRequireHumanReview_(session,ticket);
   if(String(row[map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA'||!meta.iaDados)throw new Error('A leitura da IA precisa estar concluída antes da confirmação.');
   if(String(ai.tipo_documento||'').toUpperCase()!=='DESCARGA')throw new Error('A IA não classificou este documento como ticket de descarga.');
   if(!ai.numero_documento||!ai.placa_veiculo||!ai.peso_liquido_kg)throw new Error('Número, placa e peso líquido precisam estar revisados antes da autorização.');
