@@ -537,7 +537,7 @@ function ftTicketCheckUniqueNumber_(ticketMap,number,exceptId){
   var rows=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
   rows.forEach(function(r){
     if(String(r[map.ID]||'')===String(exceptId))return;
-    var meta=ftTicketJsonMeta_(r,map),existing=String(meta.numeroTicket||(meta.dadosConferidos||{}).numero_documento||(meta.iaDados||{}).numero_documento||'').replace(/\s+/g,'').toUpperCase();
+    var meta=ftTicketJsonMeta_(r,map),existing=String(meta.numeroTicket||(meta.dadosConferidos||{}).numero_documento||'').replace(/\s+/g,'').toUpperCase();
     if(existing&&existing===number)throw new Error('Este número de ticket já foi utilizado no sistema. Não contabilizei novamente.');
   });
 }
