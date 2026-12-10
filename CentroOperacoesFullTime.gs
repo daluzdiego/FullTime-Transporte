@@ -105,7 +105,7 @@ function obterCentroOperacoesFullTime(token) {
       if(latest){
         const type=String(latest.TIPO_RECIBO||'').toUpperCase(),st=String(latest.STATUS||'').toUpperCase();
         if(st==='REJEITADO')route='Recibo rejeitado · aguardando nova foto';
-        else if(type==='DESCARGA'&&st==='VIAGEM_VALIDADA')route='Viagem concluída · aguardando próxima carga';
+        else if(type==='DESCARGA'&&st==='VIAGEM_VALIDADA')route='Em deslocamento para a origem · descarga validada';
         else if(type==='DESCARGA')route='Em deslocamento para a origem · descarga enviada';
         else if(type==='CARREGAMENTO'&&['AGUARDANDO_ANALISE_IA','ANALISANDO_IA','AGUARDANDO_CONFERENCIA'].includes(st))route='Em deslocamento para o destino · carregamento enviado';
         else if(type==='CARREGAMENTO'&&['CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA'].includes(st))route='Em deslocamento para o destino';
