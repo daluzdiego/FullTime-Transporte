@@ -1811,12 +1811,26 @@
     google.script.run.withSuccessHandler(res=>{toast(res.message||'Ticket autorizado.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);if(currentPage==='centro')carregarCentroOperacoes();})
       .withFailureHandler(err=>toast(err.message||'Não foi possível autorizar o ticket.',true))[fn](authToken,reciboId);
   }
-  function rejeitarTicketAdminUI(reciboId,operacaoId){
-    const motivo=prompt('Informe o motivo da rejeição e se é necessária uma nova foto:');
+  async function rejeitarTicketAdminUI(reciboId,operacaoId){
+    const motivo=await uiPrompt('Informe o motivo da rejeição e se é necessária uma nova foto.',{
+      title:'Rejeitar comprovante',
+      label:'Motivo da rejeição',
+      ok:'Confirmar rejeição',
+      cancel:'Manter comprovante',
+      danger:true
+    });
     if(motivo===null)return;
-    google.script.run.withSuccessHandler(res=>{toast(res.message||'Recibo rejeitado.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);})
-      .withFailureHandler(err=>toast(err.message||'Não foi possível rejeitar o recibo.',true))
-      .rejeitarReciboViagemFullTime(authToken,reciboId,motivo);
+    const motivoFinal=String(motivo||'').trim();
+    if(!motivoFinal){toast('Informe o motivo da rejeição.',true);return;}
+    const buttons=document.querySelectorAll('[onclick*="rejeitarTicketAdminUI"]');
+    buttons.forEach(button=>button.disabled=true);
+    google.script.run.withSuccessHandler(res=>{
+      buttons.forEach(button=>button.disabled=false);
+      toast(res.message||'Recibo rejeitado.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);
+    }).withFailureHandler(err=>{
+      buttons.forEach(button=>button.disabled=false);
+      toast(err.message||'Não foi possível rejeitar o recibo.',true);
+    }).rejeitarReciboViagemFullTime(authToken,reciboId,motivoFinal);
   }
   function renderDocumentosOperacao(id){
     const host=document.getElementById('op-documentos-'+id);if(!host)return;
