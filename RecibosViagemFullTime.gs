@@ -647,14 +647,14 @@ function confirmarTicketCarregamentoFullTime(token,reciboId){
   }finally{lock.releaseLock();}
 }
 function confirmarTicketDescargaFullTime(token,reciboId){
-  var session=obterSessao_(token),ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map;
+  var session=obterSessao_(token);exigirAdmin_(session);var ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map;
   var row=ticket.row,rn=ticket.rowNumber;
   if(String(row[map.TIPO_RECIBO]||'').toUpperCase()!=='DESCARGA')throw new Error('Este comprovante não é um ticket de descarga.');
-  var meta=ftTicketJsonMeta_(row,map),ai=meta.iaDados||{};
+  var meta=ftTicketJsonMeta_(row,map),ai=ftTicketRequireHumanReview_(session,ticket);
   if(meta.viagemValidada==='SIM')return {ok:true,jaValidada:true,message:'Esta viagem já foi validada. Nenhum saldo foi alterado.'};
   if(String(row[map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA'||!meta.iaDados)throw new Error('A leitura da IA precisa estar concluída antes da confirmação.');
   if(String(ai.tipo_documento||'').toUpperCase()!=='DESCARGA')throw new Error('A IA não classificou este documento como ticket de descarga.');
-  if((ai.precisa_complemento===true||Number(ai.confianca_geral||0)<0.8)&&meta.complementoConfirmado!==true)throw new Error('A leitura possui campos duvidosos. Salve o complemento e confira o ticket antes de confirmar.');
+  if(!ai.numero_documento||!ai.placa_veiculo||!ai.peso_liquido_kg)throw new Error('Número, placa e peso líquido precisam estar revisados antes da autorização.');
   var number=ftTicketNumber_(ai);
   var opId=String(row[map.OPERACAO_ID]||''),partId=String(row[map.PARTICIPACAO_ID]||''),destId=String(row[map.DESTINO_ID]||'');
   var dbId=PropertiesService.getScriptProperties().getProperty('FT_REGISTRY_DATABASE_ID');
@@ -668,17 +668,17 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     if(freshMeta.viagemValidada==='SIM')return {ok:true,jaValidada:true,message:'Viagem já validada.'};
     if(String(fresh.row[fresh.map.TIPO_RECIBO]||'').toUpperCase()!=='DESCARGA'||String(fresh.row[fresh.map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA')throw new Error('O ticket de descarga não está mais aguardando conferência.');
     if(String(fresh.row[fresh.map.OPERACAO_ID]||'')!==opId||String(fresh.row[fresh.map.PARTICIPACAO_ID]||'')!==partId||String(fresh.row[fresh.map.DESTINO_ID]||'')!==destId)throw new Error('O vínculo da descarga foi alterado durante a conferência. Reabra o comprovante.');
-    if(!freshMeta.iaDados||String((freshMeta.iaDados||{}).tipo_documento||'').toUpperCase()!=='DESCARGA')throw new Error('Os dados de conferência do ticket foram alterados. Reabra a conferência.');
+    if(!freshMeta.dadosConferidos||freshMeta.conferenciaAdmin!=='REVISADA'||freshMeta.imagemLegivel!==true||freshMeta.dadosConfirmados!==true||String((freshMeta.dadosConferidos||{}).tipo_documento||'').toUpperCase()!=='DESCARGA')throw new Error('Os dados de conferência do ticket foram alterados. Reabra a conferência.');
     if((freshMeta.iaDados.precisa_complemento===true||Number(freshMeta.iaDados.confianca_geral||0)<0.8)&&freshMeta.complementoConfirmado!==true)throw new Error('A leitura possui campos duvidosos. Salve o complemento e confira o ticket antes de confirmar.');
-    var freshNumber=ftTicketNumber_(freshMeta.iaDados);
+    var freshNumber=ftTicketNumber_(freshMeta.dadosConferidos);
     if(freshNumber!==number)throw new Error('O número do ticket foi alterado durante a conferência. Reabra o comprovante.');
     ftTicketCheckUniqueNumber_(fresh.map,number,reciboId);
 
     var load=ftTicketResolvePendingLoadForUnload_(sh,map,opId,partId,linkedLoadId,destId);
     if(String(load.destinoId)!==destId)throw new Error('O destino deste ticket de descarga não corresponde ao carregamento original.');
-    var loadAi=load.meta.iaDados||{};
+    var loadAi=load.meta.dadosConferidos||load.meta.iaDados||{};
     var loadPlateText=String(loadAi.placa_veiculo||'').toUpperCase();
-    var unloadPlateText=String(freshMeta.iaDados.placa_veiculo||'').toUpperCase();
+    var unloadPlateText=String(freshMeta.dadosConferidos.placa_veiculo||'').toUpperCase();
     // A IA pode retornar somente o cavalo no carregamento e cavalo + carreta na descarga.
     // Compara placas individualmente; não compara a concatenação dos textos completos.
     var extractPlates=function(value){
@@ -698,8 +698,8 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     if(!moveSh||!parts||!ops)throw new Error('Falta uma guia obrigatória para validar a descarga.');
     var mm=ftMvpMap_(moveSh),pm=ftMvpMap_(parts),om=ftMvpMap_(ops);
     var moveRequired=['ID','VIAGEM_CONCLUIDA','QUANTIDADE_VIAGENS','OBSERVACOES'];
-    var partRequired=['ID','OPERACAO_ID','VIAGENS_CONCLUIDAS'];
-    var opRequired=['ID','VIAGENS_REALIZADAS'];
+    var partRequired=['ID','OPERACAO_ID','VIAGENS_CONCLUIDAS','TONELADAS_MOVIMENTADAS'];
+    var opRequired=['ID','VIAGENS_REALIZADAS','SALDO_TONELADAS'];
     moveRequired.forEach(function(k){if(ftMvpCol_(mm,k)===undefined)throw new Error('Coluna obrigatória ausente em MOVIMENTACOES_OPERACAO: '+k);});
     partRequired.forEach(function(k){if(ftMvpCol_(pm,k)===undefined)throw new Error('Coluna obrigatória ausente em PARTICIPACAO_OPERACOES: '+k);});
     opRequired.forEach(function(k){if(ftMvpCol_(om,k)===undefined)throw new Error('Coluna obrigatória ausente em OPERACOES: '+k);});
@@ -717,6 +717,31 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     var nextOperationTrips=ftMvpNum_(op.values[ftMvpCol_(om,'VIAGENS_REALIZADAS')])+1;
     var movementRow=move.row,partRow=part.row,operationRow=op.row;
     var loadTicketNumber=String(load.meta.numeroTicket||''),nowIso=new Date().toISOString();
+    ftTicketValidarPlacaConjunto_(ss,opId,partId,freshMeta.dadosConferidos);
+    var loadTons=Number(load.meta.pesoPendenteDescargaToneladas||load.meta.pesoContabilizadoToneladas||0);
+    if(!(loadTons>0&&isFinite(loadTons)))throw new Error('O peso do carregamento vinculado não está válido. Nada foi contabilizado.');
+    var applyLoadWeight=String(load.meta.contabilizacaoPeso||'')==='PENDENTE_DESCARGA';
+    var balanceResult=null;
+    if(applyLoadWeight){
+      var destSh=ss.getSheetByName('DESTINOS_OPERACAO');
+      if(!destSh)throw new Error('Guia DESTINOS_OPERACAO não encontrada.');
+      var dm=ftMvpMap_(destSh);
+      ['ID','OPERACAO_ID','VOLUME_ENTREGUE_TONELADAS','VOLUME_PREVISTO_TONELADAS','SALDO_TONELADAS','STATUS'].forEach(function(k){if(ftMvpCol_(dm,k)===undefined)throw new Error('Coluna obrigatória ausente em DESTINOS_OPERACAO: '+k);});
+      var destination=ftMvpReadRows_(destSh).find(function(x){return String(x.values[ftMvpCol_(dm,'ID')])===destId&&String(x.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
+      if(!destination)throw new Error('Destino do carregamento não encontrado. Nenhum peso foi contabilizado.');
+      var opBalance=ftMvpNum_(op.values[ftMvpCol_(om,'SALDO_TONELADAS')]);
+      var delivered=ftMvpNum_(destination.values[ftMvpCol_(dm,'VOLUME_ENTREGUE_TONELADAS')])+loadTons;
+      var planned=ftMvpNum_(destination.values[ftMvpCol_(dm,'VOLUME_PREVISTO_TONELADAS')]);
+      var nextBalance=Math.max(0,opBalance-loadTons);
+      var nextPartWeight=ftMvpNum_(part.values[ftMvpCol_(pm,'TONELADAS_MOVIMENTADAS')])+loadTons;
+      balanceResult={saldo:nextBalance,entregue:delivered,excedente:Math.max(0,loadTons-opBalance)};
+      ops.getRange(op.row,ftMvpCol_(om,'SALDO_TONELADAS')+1).setValue(nextBalance);
+      destSh.getRange(destination.row,ftMvpCol_(dm,'VOLUME_ENTREGUE_TONELADAS')+1).setValue(delivered);
+      destSh.getRange(destination.row,ftMvpCol_(dm,'SALDO_TONELADAS')+1).setValue(Math.max(0,planned-delivered));
+      destSh.getRange(destination.row,ftMvpCol_(dm,'STATUS')+1).setValue(delivered>planned+0.000001?'EXCEDENTE':(delivered>=planned-0.000001?'CONCLUIDO':'PARCIAL'));
+      parts.getRange(part.row,ftMvpCol_(pm,'TONELADAS_MOVIMENTADAS')+1).setValue(nextPartWeight);
+      load.meta.contabilizacaoPeso='CONFIRMADA';load.meta.pesoContabilizadoToneladas=loadTons;load.meta.contabilizadoEm=nowIso;
+    }
 
     // Todas as verificações que poderiam rejeitar a operação já foram concluídas.
     // O peso não é alterado nesta etapa: somente o status da viagem e seus contadores.
@@ -726,14 +751,14 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     parts.getRange(partRow,ftMvpCol_(pm,'VIAGENS_CONCLUIDAS')+1).setValue(nextPartTrips);
     ops.getRange(operationRow,ftMvpCol_(om,'VIAGENS_REALIZADAS')+1).setValue(nextOperationTrips);
 
-    freshMeta.viagemValidada='SIM';freshMeta.numeroTicket=number;freshMeta.statusFluxo='VIAGEM_VALIDADA';freshMeta.validadaEm=nowIso;
+    freshMeta.conferenciaAdmin='APROVADA';freshMeta.aprovadoPor=session.login||'ADMIN';freshMeta.aprovadoEm=nowIso;freshMeta.viagemValidada='SIM';freshMeta.numeroTicket=number;freshMeta.statusFluxo='VIAGEM_VALIDADA';freshMeta.validadaEm=nowIso;
     ftTicketSaveMeta_(sh,fresh.rowNumber,fresh.map,freshMeta);
     sh.getRange(fresh.rowNumber,fresh.map.STATUS+1).setValue('VIAGEM_VALIDADA');
     load.meta.statusFluxo='VIAGEM_VALIDADA';load.meta.ticketDescargaId=reciboId;load.meta.viagemValidada='SIM';
     ftTicketSaveMeta_(sh,load.rowNumber,map,load.meta);
     sh.getRange(load.rowNumber,map.STATUS+1).setValue('VIAGEM_VALIDADA');
     if(typeof auditar_==='function')auditar_(session,'TICKET_DESCARGA_VALIDOU_VIAGEM','OPERACAO',opId,'Carregamento '+loadTicketNumber+'; descarga '+number+'; viagem +1; peso não relançado.');
-    return {ok:true,viagemValidada:true,message:'Descarga confirmada. Viagem válida e contabilizada. O peso não foi descontado novamente.'};
+    return {ok:true,viagemValidada:true,pesoContabilizadoToneladas:loadTons,saldoOperacao:balanceResult?balanceResult.saldo:null,message:'Descarga conferida. Viagem validada e peso contabilizado uma única vez após a confirmação dos dois tickets.'};
   }finally{lock.releaseLock();}
 }
 
