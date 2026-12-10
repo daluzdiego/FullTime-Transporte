@@ -645,6 +645,11 @@ function confirmarTicketCarregamentoFullTime(token,reciboId){
     // Releitura dentro do lock impede dois cliques simultâneos de duplicarem o peso.
     var fresh=ftTicketOwnedRow_(session,reciboId),freshMeta=ftTicketJsonMeta_(fresh.row,fresh.map);
     if(freshMeta.contabilizacaoPeso==='CONFIRMADA')return {ok:true,jaContabilizado:true,message:'Carregamento já contabilizado.'};
+    if(!ftTicketReviewGate_(freshMeta))throw new Error('A conferência humana foi alterada. Reabra o recibo e revise novamente.');
+    var freshAi=freshMeta.dadosConferidos||{};
+    if(String(freshAi.tipo_documento||'').toUpperCase()!=='CARREGAMENTO')throw new Error('O tipo do documento foi alterado durante a conferência.');
+    number=ftTicketNumber_(freshAi);tons=ftTicketWeightTons_(freshAi);
+    ftTicketValidarPlacaConjunto_(ss,opId,partId,freshAi);
     ftTicketCheckUniqueNumber_(map,number,reciboId);
     // Releitura protegida pelo lock: impede que confirmações simultâneas sobrescrevam saldos.
     op=ftMvpReadRows_(ops).find(function(x){return String(x.values[ftMvpCol_(om,'ID')])===opId;});
