@@ -34,6 +34,12 @@ const centerWeightResult = centerWeightTests();
 if (!centerWeightResult || centerWeightResult.ok !== true) throw new Error('Falha no cálculo de peso somente após descarga.');
 console.log('OK: peso contabilizado somente após descarga — ' + centerWeightResult.casos + ' casos aprovados.');
 
+const closeOperationTests = testSandbox.testarRegraEncerramentoCentroFullTime;
+if (typeof closeOperationTests !== 'function') throw new Error('Função testarRegraEncerramentoCentroFullTime não encontrada.');
+const closeOperationResult = closeOperationTests();
+if (!closeOperationResult || closeOperationResult.ok !== true) throw new Error('Falha nas regras de encerramento do Centro de Operações.');
+console.log('OK: encerramento administrativo após viagens/recibos — ' + closeOperationResult.testes + ' casos aprovados.');
+
 
 const html = readFileSync('Index.html', 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
