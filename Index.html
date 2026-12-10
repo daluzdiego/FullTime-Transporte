@@ -795,37 +795,6 @@
       enviarReciboPortal(participacaoId,operacaoId);
     }catch(e){fail(e&&e.message?e.message:'Não foi possível processar a foto. A sessão foi preservada; tente novamente.');}
   }
-  function anexarBotaoConfirmacaoTicketPortal(host,reciboId,participacaoId,tipo,needs){
-    const action=tipo==='CARREGAMENTO'?'confirmarTicketCarregamentoPortal':'confirmarTicketDescargaPortal';
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='btn btn-primary';
-    button.style.width='100%';
-    button.style.minHeight='50px';
-    button.textContent=needs?'Confirmar após revisão manual':(tipo==='CARREGAMENTO'?'Confirmar carregamento e contabilizar peso':'Confirmar descarga e concluir viagem');
-    button.addEventListener('click',()=>{
-      if(action==='confirmarTicketCarregamentoPortal')confirmarTicketCarregamentoPortal(reciboId,participacaoId);
-      else confirmarTicketDescargaPortal(reciboId,participacaoId);
-    });
-    host.appendChild(button);
-  }
-
-  function corrigirTipoReciboPortal(reciboId,participacaoId,tipo,needs,button){
-    if(button)button.disabled=true;
-    google.script.run.withSuccessHandler(res=>{
-      selecionarTipoReciboPortal(participacaoId,tipo);
-      const host=document.getElementById('receipt-ai-result-'+participacaoId);
-      if(!host)return;
-      const warning=host.querySelector('.receipt-type-mismatch');
-      if(warning)warning.outerHTML='<div class="notice"><strong>✓ Tipo corrigido para '+(tipo==='CARREGAMENTO'?'CARREGAMENTO':'DESCARGA')+'.</strong> A confirmação continua dependendo da sua conferência.</div>';
-      anexarBotaoConfirmacaoTicketPortal(host,reciboId,participacaoId,tipo,needs);
-      toast(res.message||'Tipo do comprovante corrigido.');
-    }).withFailureHandler(e=>{
-      if(button)button.disabled=false;
-      toast(e.message||'Não foi possível corrigir o tipo do comprovante.',true);
-    }).corrigirTipoReciboViagemFullTime(authToken,reciboId,tipo);
-  }
-
   function renderAnaliseReciboPortal(res,participacaoId,tipoSelecionado){
     const ai=res.analiseIA||{},d=ai.dados||{},host=document.getElementById('receipt-ai-result-'+participacaoId);
     const form=document.querySelector('#portal-receipt-'+participacaoId+' form');
@@ -849,15 +818,13 @@
     if(ai.status==='ANALISADO'&&!validDetected){
       out+='<div class="notice receipt-type-mismatch"><strong>A IA não conseguiu classificar o comprovante como carregamento ou descarga.</strong><br>Não será possível contabilizar até a leitura ser corrigida.</div>';
     }else if(mismatch){
-      out+='<div class="notice receipt-type-mismatch"><strong>Tipo selecionado: '+esc(selected)+'. A IA identificou: '+esc(detected)+'.</strong><br>O sistema não permitirá contabilizar enquanto os tipos estiverem diferentes.<br><button class="btn btn-secondary" type="button" id="receipt-correct-type-'+participacaoId+'">Corrigir para '+(detected==='CARREGAMENTO'?'carregamento':'descarga')+'</button></div>';
+      out+='<div class="notice receipt-type-mismatch"><strong>Tipo selecionado: '+esc(selected)+'. A IA identificou: '+esc(detected)+'.</strong><br>O recibo ficará bloqueado até a conferência administrativa corrigir ou confirmar o tipo.</div>';
     }else if(ai.status==='ANALISADO'){
       out+='<div class="notice" style="margin-top:10px"><strong>Confira os dados antes de confirmar.</strong><br>O peso será contabilizado somente no carregamento. A descarga apenas conclui a viagem.</div>';
     }
     host.innerHTML=out;
     const saveNote=document.getElementById('receipt-save-note-'+participacaoId);
     if(saveNote)saveNote.addEventListener('click',()=>salvarComplementoReciboPortal(participacaoId,res.id));
-    const correctButton=document.getElementById('receipt-correct-type-'+participacaoId);
-    if(correctButton)correctButton.addEventListener('click',()=>corrigirTipoReciboPortal(res.id,participacaoId,detected,needs,correctButton));
     if(ai.status==='ANALISADO'&&validDetected&&!mismatch)host.insertAdjacentHTML('beforeend','<div class="notice" style="margin-top:10px"><strong>Comprovante enviado para conferência administrativa.</strong><br>O peso e a viagem só serão contabilizados depois da revisão e autorização do administrador.</div>');
     if(preview)preview.innerHTML='<span>Foto enviada · '+(ai.status==='ANALISADO'?'leitura da IA concluída':'aguardando leitura/conferência')+'</span>';
     if(form)form.querySelectorAll('button').forEach(b=>b.disabled=false);
