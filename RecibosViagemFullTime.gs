@@ -599,20 +599,21 @@ function ftTicketValidarPlacaConjunto_(ss,opId,partId,dados){
   var raw=String(dados.placa_veiculo||'').toUpperCase(),found=ftTicketExtractPlates_(raw);
   if(!found.length)throw new Error('A placa não pôde ser validada. Confira a placa no documento.');
   var parts=ss.getSheetByName('PARTICIPACAO_OPERACOES'),sets=ss.getSheetByName('CONJUNTOS'),horses=ss.getSheetByName('CAVALOS'),trailers=ss.getSheetByName('CARRETAS');
-  if(!parts||!sets||!horses||!trailers)return {validado:false,semCadastro:true};
+  if(!parts||!sets||!horses||!trailers)throw new Error('Não foi possível consultar o cadastro do conjunto para validar a placa.');
   var pm=ftMvpMap_(parts),sm=ftMvpMap_(sets),hm=ftMvpMap_(horses),tm=ftMvpMap_(trailers);
   var part=ftMvpReadRows_(parts).find(function(x){return String(x.values[ftMvpCol_(pm,'ID')])===partId&&String(x.values[ftMvpCol_(pm,'OPERACAO_ID')])===opId;});
   if(!part)throw new Error('Participação não encontrada para validar a placa.');
   var setId=String(part.values[ftMvpCol_(pm,'CONJUNTO_ID')]||''),set=ftMvpReadRows_(sets).find(function(x){return String(x.values[ftMvpCol_(sm,'ID')])===setId;});
-  if(!set)return {validado:false,semCadastro:true};
+  if(!set)throw new Error('Conjunto designado não encontrado. Não é possível autorizar sem validar a placa.');
   var expected=[];
   [['CAVALO_ID',horses,hm],['CARRETA_MEIO_ID',trailers,tm],['CARRETA_FINAL_ID',trailers,tm]].forEach(function(spec){
     var col=ftMvpCol_(sm,spec[0]);if(col===undefined)return;var id=String(set.values[col]||'');if(!id)return;
     var rec=ftMvpReadRows_(spec[1]).find(function(x){return String(x.values[ftMvpCol_(spec[2],'ID')])===id;});
     if(rec){var plate=String(rec.values[ftMvpCol_(spec[2],'PLACA')]||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(plate)expected.push(plate);}
   });
-  if(expected.length&&!found.some(function(p){return expected.indexOf(p)>=0;}))throw new Error('A placa lida ('+raw+') não corresponde ao conjunto designado. Corrija o dado ou rejeite o recibo. Nada foi contabilizado.');
-  return {validado:expected.length>0,placasEsperadas:expected,placasLidas:found};
+  if(!expected.length)throw new Error('O conjunto não possui placas cadastradas para conferência. Regularize o cadastro antes de autorizar o recibo.');
+  if(!found.some(function(p){return expected.indexOf(p)>=0;}))throw new Error('A placa lida ('+raw+') não corresponde ao conjunto designado. Corrija o dado ou rejeite o recibo. Nada foi contabilizado.');
+  return {validado:true,placasEsperadas:expected,placasLidas:found};
 }
 
 function confirmarTicketCarregamentoFullTime(token,reciboId){
