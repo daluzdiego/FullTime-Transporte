@@ -22,6 +22,18 @@ const ticketWeightResult = ticketWeightTests();
 if (!ticketWeightResult || ticketWeightResult.ok !== true) throw new Error('Falha nos testes de conversão de peso dos tickets.');
 console.log('OK: conversão de peso dos tickets — ' + ticketWeightResult.aprovados + '/' + ticketWeightResult.testes + ' casos aprovados.');
 
+const receiptReviewTests = testSandbox.testarRegrasConferenciaRecibosFullTime;
+if (typeof receiptReviewTests !== 'function') throw new Error('Função testarRegrasConferenciaRecibosFullTime não encontrada.');
+const receiptReviewResult = receiptReviewTests();
+if (!receiptReviewResult || receiptReviewResult.ok !== true) throw new Error('Falha nas regras de conferência humana/placas.');
+console.log('OK: conferência humana e validação de placas — ' + receiptReviewResult.testes + ' casos aprovados.');
+
+const centerWeightTests = testSandbox.testarPesoCentroSomenteAposDescargaFullTime;
+if (typeof centerWeightTests !== 'function') throw new Error('Função testarPesoCentroSomenteAposDescargaFullTime não encontrada.');
+const centerWeightResult = centerWeightTests();
+if (!centerWeightResult || centerWeightResult.ok !== true) throw new Error('Falha no cálculo de peso somente após descarga.');
+console.log('OK: peso contabilizado somente após descarga — ' + centerWeightResult.casos + ' casos aprovados.');
+
 
 const html = readFileSync('Index.html', 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];

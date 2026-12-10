@@ -142,12 +142,12 @@
 .center-live{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:20px;background:#087c43;color:#fff;font-size:11px;font-weight:800;white-space:nowrap}
 .center-live:before{content:"";width:7px;height:7px;border-radius:50%;background:#b8ffd2}
 .center-refresh-note{font-size:11px;color:#d3e2f6;white-space:nowrap}
-.center-kpi-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:8px;margin:10px 0 16px}
+.center-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin:10px 0 16px}
 .center-kpi{display:flex;align-items:center;gap:11px;background:#fff;border:1px solid #dbe5f2;border-radius:10px;padding:10px 12px;min-width:0;box-shadow:0 2px 8px rgba(20,50,90,.035)}
 .center-kpi-icon{font-size:20px;color:#164b91;flex:none}
 .center-kpi .stat-label{font-size:10px;color:#64748b;margin:0 0 3px;line-height:1.2}
 .center-kpi .stat-value{font-size:20px;font-weight:800;line-height:1;color:#10233f;white-space:nowrap}
-.center-kpi-actions{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.center-kpi-actions{display:flex;align-items:center;gap:6px;justify-content:flex-end;grid-column:1/-1}
 .center-kpi-actions .btn{min-height:36px;padding:7px 10px;font-size:11px;white-space:nowrap}
 .center-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 8px}
 .center-section-title h2{font-size:19px;letter-spacing:-.035em;margin:0;color:#10233f}
@@ -724,7 +724,7 @@
       const destino=(destinos||[]).find(d=>String(d.id)===String(offer.destinoOperacaoId||''));
       if(!destino){host.dataset.loaded='1';host.classList.add('is-open');host.innerHTML='<div class="notice">Seu destino ainda não está definido nesta operação. Avise o administrador antes de enviar o ticket.</div>';return;}
       host.dataset.loaded='1';host.classList.add('is-open');
-      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="document.getElementById(\'receipt-camera-'+esc(participacaoId)+'\').click()">📷 Tirar foto agora</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" aria-label="Fotografar ticket com câmera traseira" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Confira os dados antes de confirmar.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
+      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="document.getElementById(\'receipt-camera-'+esc(participacaoId)+'\').click()">📷 Tirar foto agora</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" aria-label="Fotografar ticket com câmera traseira" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Os dados serão conferidos pelo administrador antes de qualquer contabilização.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
       host.querySelectorAll('[data-receipt-type]').forEach(button=>button.addEventListener('click',()=>selecionarTipoReciboPortal(participacaoId,button.dataset.receiptType)));
     }).withFailureHandler(e=>{host.classList.remove('is-loading');host.classList.add('is-open');host.innerHTML='<div class="notice">'+esc(e.message||'Não foi possível consultar o destino.')+'</div>';}).listarDestinosPortalMotoristaFullTime(authToken,operacaoId,participacaoId);
   }
@@ -745,120 +745,56 @@
   async function prepararFotoReciboPortal(fileInput,participacaoId,operacaoId){
     const selectedFile=fileInput&&fileInput.files&&fileInput.files.length?fileInput.files.item(0):null;
     if(!selectedFile)return;
-    const host=document.getElementById('portal-receipt-'+participacaoId);
-    const form=host?host.querySelector('form'):null;
+    const host=document.getElementById('portal-receipt-'+participacaoId),form=host?host.querySelector('form'):null;
     if(!form)return;
-    const error=form.querySelector('.portal-receipt-error');
-    const preview=document.getElementById('receipt-photo-preview-'+participacaoId);
-    const controls=form.querySelectorAll('button');
-    const setBusy=busy=>controls.forEach(button=>{button.disabled=!!busy;});
-    let bitmap=null,canvas=null,previewUrl='';
+    const error=form.querySelector('.portal-receipt-error'),preview=document.getElementById('receipt-photo-preview-'+participacaoId);
+    const controls=form.querySelectorAll('button'),setBusy=busy=>controls.forEach(button=>{button.disabled=!!busy;});
+    let bitmap=null,canvas=null,previewUrl='',keepPreview=false;
     const release=()=>{
       if(bitmap&&typeof bitmap.close==='function'){try{bitmap.close();}catch(_){}}
       bitmap=null;
       if(canvas){canvas.width=1;canvas.height=1;canvas=null;}
-      if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl='';}
+      if(previewUrl&&!keepPreview){URL.revokeObjectURL(previewUrl);previewUrl='';}
     };
     const fail=message=>{release();error.textContent=message;setBusy(false);if(fileInput)fileInput.value='';};
     if(!selectedFile.type||!selectedFile.type.toLowerCase().startsWith('image/')){fail('A câmera não retornou uma imagem válida. Tente fotografar novamente.');return;}
     if(selectedFile.size>25*1024*1024){fail('A foto original ultrapassou 25 MB. Tente fotografar novamente.');return;}
-    error.textContent='Preparando a foto da câmera…';
-    setBusy(true);
+    if(typeof createImageBitmap!=='function'){fail('Este navegador não oferece redução segura da foto antes do envio. Atualize o Chrome para evitar erro de memória.');return;}
+    error.textContent='Reduzindo a foto antes de abrir a imagem na memória…';setBusy(true);
     try{
-      // Em celulares com câmera traseira de 12 MP ou mais, solicita ao próprio
-      // decodificador uma primeira redução. Isso evita manter um bitmap de 4000x3000
-      // (ou maior) na memória do navegador antes de criar o canvas.
-      if(typeof createImageBitmap==='function'){
-        try{
-          bitmap=await createImageBitmap(selectedFile,{resizeWidth:1600,resizeQuality:'high'});
-        }catch(resizeError){
-          // Navegadores antigos podem não aceitar as opções de redimensionamento.
-          // Nesse caso, usa a decodificação nativa tradicional como compatibilidade.
-          bitmap=await createImageBitmap(selectedFile);
-        }
-      }else{
-        bitmap=await new Promise((resolve,reject)=>{
-          const url=URL.createObjectURL(selectedFile),img=new Image();
-          img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};
-          img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('O celular não conseguiu abrir a foto da câmera.'));};
-          img.src=url;
-        });
-      }
-      const width=bitmap.width||bitmap.naturalWidth||0,height=bitmap.height||bitmap.naturalHeight||0;
-      if(!width||!height)throw new Error('A foto retornada pela câmera não possui dimensões válidas.');
-      // Mantém a proporção e limita também a altura (importante para fotos verticais).
-      const maxSide=1600,scale=Math.min(1,maxSide/Math.max(width,height));
-      const outWidth=Math.max(1,Math.round(width*scale)),outHeight=Math.max(1,Math.round(height*scale));
-      canvas=document.createElement('canvas');
-      canvas.width=outWidth;canvas.height=outHeight;
-      const ctx=canvas.getContext('2d',{alpha:false});
+      try{bitmap=await createImageBitmap(selectedFile,{resizeWidth:1280,resizeQuality:'high'});}
+      catch(resizeError){throw new Error('O navegador não conseguiu reduzir esta foto com segurança. Atualize o Chrome e tente novamente.');}
+      const width=bitmap.width||0,height=bitmap.height||0;
+      if(!width||!height)throw new Error('A câmera retornou uma imagem sem dimensões válidas.');
+      const maxSide=1280,scale=Math.min(1,maxSide/Math.max(width,height));
+      let outWidth=Math.max(1,Math.round(width*scale)),outHeight=Math.max(1,Math.round(height*scale));
+      canvas=document.createElement('canvas');canvas.width=outWidth;canvas.height=outHeight;
+      let ctx=canvas.getContext('2d',{alpha:false});
       if(!ctx)throw new Error('Não foi possível preparar a foto neste navegador.');
-      ctx.fillStyle='#fff';ctx.fillRect(0,0,outWidth,outHeight);
-      ctx.drawImage(bitmap,0,0,outWidth,outHeight);
-      if(bitmap&&typeof bitmap.close==='function')bitmap.close();
-      bitmap=null;
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,outWidth,outHeight);ctx.drawImage(bitmap,0,0,outWidth,outHeight);
+      if(bitmap&&typeof bitmap.close==='function')bitmap.close();bitmap=null;
       error.textContent='Compactando a foto…';
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.72));
+      let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.62));
       if(!blob)throw new Error('Não foi possível compactar a foto. Tente novamente.');
-      if(blob.size>3.8*1024*1024)throw new Error('A foto ficou muito grande mesmo após a compactação. Tente fotografar o ticket mais próximo.');
-      // A prévia usa URL temporária, nunca uma segunda cópia Base64 da foto.
+      if(blob.size>1800*1024)blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.48));
+      if(!blob||blob.size>2400*1024)throw new Error('A foto ainda ficou pesada. A imagem não foi enviada; tente enquadrar somente o ticket.');
       previewUrl=URL.createObjectURL(blob);
-      const oldPreviewUrl=preview&&preview.dataset.objectUrl;
-      if(oldPreviewUrl)URL.revokeObjectURL(oldPreviewUrl);
-      if(preview){
-        preview.dataset.objectUrl=previewUrl;
-        preview.innerHTML='<img alt="Prévia do ticket fotografado" src="'+previewUrl+'"><span>Foto capturada · preparando envio automático…</span>';
-      }
-      error.textContent='Enviando a foto para leitura automática…';
-      const dataUrl=await new Promise((resolve,reject)=>{
-        const reader=new FileReader();
-        reader.onerror=()=>reject(new Error('Não foi possível preparar a foto para envio.'));
-        reader.onload=()=>resolve(String(reader.result||''));
-        reader.readAsDataURL(blob);
+      const oldPreviewUrl=preview&&preview.dataset.objectUrl;if(oldPreviewUrl)URL.revokeObjectURL(oldPreviewUrl);
+      if(preview){preview.dataset.objectUrl=previewUrl;preview.innerHTML='<img alt="Prévia do ticket fotografado" src="'+previewUrl+'"><span>Foto reduzida · preparando envio seguro…</span>';}
+      if(canvas){canvas.width=1;canvas.height=1;canvas=null;}
+      error.textContent='Preparando envio…';
+      let dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onerror=()=>reject(new Error('Não foi possível preparar a foto para envio.'));
+        reader.onload=()=>resolve(String(reader.result||''));reader.readAsDataURL(blob);
       });
       if(!dataUrl||dataUrl.indexOf('data:image/jpeg;base64,')!==0)throw new Error('A foto compactada ficou inválida. Tente novamente.');
-      form.elements.fotoBase64.value=dataUrl;
-      form.elements.mimeType.value='image/jpeg';
-      form.elements.nomeArquivo.value='ticket-'+Date.now()+'.jpg';
+      form.elements.fotoBase64.value=dataUrl;dataUrl=null;
+      form.elements.mimeType.value='image/jpeg';form.elements.nomeArquivo.value='ticket-'+Date.now()+'.jpg';
       if(fileInput)fileInput.value='';
-      // Libera canvas e bitmap antes de iniciar a chamada ao Apps Script.
-      if(canvas){canvas.width=1;canvas.height=1;canvas=null;}
+      keepPreview=true;error.textContent='Enviando foto reduzida para leitura…';
       enviarReciboPortal(participacaoId,operacaoId);
-    }catch(e){
-      fail(e&&e.message?e.message:'Não foi possível processar a foto tirada pela câmera.');
-    }
+    }catch(e){fail(e&&e.message?e.message:'Não foi possível processar a foto. A sessão foi preservada; tente novamente.');}
   }
-  function anexarBotaoConfirmacaoTicketPortal(host,reciboId,participacaoId,tipo,needs){
-    const action=tipo==='CARREGAMENTO'?'confirmarTicketCarregamentoPortal':'confirmarTicketDescargaPortal';
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='btn btn-primary';
-    button.style.width='100%';
-    button.style.minHeight='50px';
-    button.textContent=needs?'Confirmar após revisão manual':(tipo==='CARREGAMENTO'?'Confirmar carregamento e contabilizar peso':'Confirmar descarga e concluir viagem');
-    button.addEventListener('click',()=>{
-      if(action==='confirmarTicketCarregamentoPortal')confirmarTicketCarregamentoPortal(reciboId,participacaoId);
-      else confirmarTicketDescargaPortal(reciboId,participacaoId);
-    });
-    host.appendChild(button);
-  }
-
-  function corrigirTipoReciboPortal(reciboId,participacaoId,tipo,needs,button){
-    if(button)button.disabled=true;
-    google.script.run.withSuccessHandler(res=>{
-      selecionarTipoReciboPortal(participacaoId,tipo);
-      const host=document.getElementById('receipt-ai-result-'+participacaoId);
-      if(!host)return;
-      const warning=host.querySelector('.receipt-type-mismatch');
-      if(warning)warning.outerHTML='<div class="notice"><strong>✓ Tipo corrigido para '+(tipo==='CARREGAMENTO'?'CARREGAMENTO':'DESCARGA')+'.</strong> A confirmação continua dependendo da sua conferência.</div>';
-      anexarBotaoConfirmacaoTicketPortal(host,reciboId,participacaoId,tipo,needs);
-      toast(res.message||'Tipo do comprovante corrigido.');
-    }).withFailureHandler(e=>{
-      if(button)button.disabled=false;
-      toast(e.message||'Não foi possível corrigir o tipo do comprovante.',true);
-    }).corrigirTipoReciboViagemFullTime(authToken,reciboId,tipo);
-  }
-
   function renderAnaliseReciboPortal(res,participacaoId,tipoSelecionado){
     const ai=res.analiseIA||{},d=ai.dados||{},host=document.getElementById('receipt-ai-result-'+participacaoId);
     const form=document.querySelector('#portal-receipt-'+participacaoId+' form');
@@ -882,16 +818,14 @@
     if(ai.status==='ANALISADO'&&!validDetected){
       out+='<div class="notice receipt-type-mismatch"><strong>A IA não conseguiu classificar o comprovante como carregamento ou descarga.</strong><br>Não será possível contabilizar até a leitura ser corrigida.</div>';
     }else if(mismatch){
-      out+='<div class="notice receipt-type-mismatch"><strong>Tipo selecionado: '+esc(selected)+'. A IA identificou: '+esc(detected)+'.</strong><br>O sistema não permitirá contabilizar enquanto os tipos estiverem diferentes.<br><button class="btn btn-secondary" type="button" id="receipt-correct-type-'+participacaoId+'">Corrigir para '+(detected==='CARREGAMENTO'?'carregamento':'descarga')+'</button></div>';
+      out+='<div class="notice receipt-type-mismatch"><strong>Tipo selecionado: '+esc(selected)+'. A IA identificou: '+esc(detected)+'.</strong><br>O recibo ficará bloqueado até a conferência administrativa corrigir ou confirmar o tipo.</div>';
     }else if(ai.status==='ANALISADO'){
       out+='<div class="notice" style="margin-top:10px"><strong>Confira os dados antes de confirmar.</strong><br>O peso será contabilizado somente no carregamento. A descarga apenas conclui a viagem.</div>';
     }
     host.innerHTML=out;
     const saveNote=document.getElementById('receipt-save-note-'+participacaoId);
     if(saveNote)saveNote.addEventListener('click',()=>salvarComplementoReciboPortal(participacaoId,res.id));
-    const correctButton=document.getElementById('receipt-correct-type-'+participacaoId);
-    if(correctButton)correctButton.addEventListener('click',()=>corrigirTipoReciboPortal(res.id,participacaoId,detected,needs,correctButton));
-    if(ai.status==='ANALISADO'&&validDetected&&!mismatch)anexarBotaoConfirmacaoTicketPortal(host,res.id,participacaoId,detected,needs);
+    if(ai.status==='ANALISADO'&&validDetected&&!mismatch)host.insertAdjacentHTML('beforeend','<div class="notice" style="margin-top:10px"><strong>Comprovante enviado para conferência administrativa.</strong><br>O peso e a viagem só serão contabilizados depois da revisão e autorização do administrador.</div>');
     if(preview)preview.innerHTML='<span>Foto enviada · '+(ai.status==='ANALISADO'?'leitura da IA concluída':'aguardando leitura/conferência')+'</span>';
     if(form)form.querySelectorAll('button').forEach(b=>b.disabled=false);
     if(ai.status==='ANALISADO')toast(mismatch?'A IA identificou uma divergência no tipo. Corrija antes de confirmar.':'Ticket lido. Confira os dados antes de confirmar.');
@@ -969,12 +903,12 @@
       const label=st==='EM_VIAGEM'?'Em viagem':st==='SAIU'?'Em deslocamento':st==='ATIVO'?'Escalado':st.replace(/_/g,' ').toLowerCase();
       const cls=['EM_VIAGEM','SAIU'].includes(st)?'is-active':st==='ATIVO'?'is-waiting':'';
       const last=s.ultimaAtualizacao||s.saida||s.retorno||'—';
-      return '<tr><td><strong>♙ '+esc(s.motorista||'Motorista não identificado')+'</strong></td><td>'+esc(o.nome||'—')+'</td><td>'+esc(s.conjuntoId||'—')+'</td><td><span class="center-op-status '+cls+'">'+esc(label)+'</span></td><td>'+esc(s.destinoOperacaoNome||'—')+'</td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+esc(last)+'</td></tr>';
-    }).join(''):'<tr><td colspan="7" class="muted">Nenhum motorista com participação ativa nesta operação.</td></tr>';
+      return '<tr><td><strong>♙ '+esc(s.motorista||'Motorista não identificado')+'</strong></td><td>'+esc(o.nome||'—')+'</td><td>'+esc(s.conjuntoId||'—')+'</td><td><span class="center-op-status '+cls+'">'+esc(label)+'</span></td><td>'+esc(s.trajetoStatus||'Aguardando carregamento')+'</td><td>'+esc(s.destinoOperacaoNome||'—')+'</td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+esc(s.viagensConcluidas||0)+' viagem(ns) · '+esc(s.recibosRecebidos||0)+' recibo(s)</td><td>'+esc(last)+'</td></tr>';
+    }).join(''):'<tr><td colspan="9" class="muted">Nenhum motorista com participação ativa nesta operação.</td></tr>';
     const canClose=!!o.sugestaoConclusao;
     const canStart=status==='ABERTA'&&drivers.some(s=>['ATIVO','ACEITA'].includes(String(s.status||'').toUpperCase()));
     const actions='<div class="center-op-actions">'+(status==='ABERTA'?'<button class="btn btn-primary" '+(canStart?'':'disabled title="Confirme a escala de pelo menos um motorista antes de iniciar."')+' onclick="event.stopPropagation();iniciarOperacaoCentro(\''+esc(o.id)+'\')">▶ Iniciar operação</button>':'')+'<button class="btn btn-secondary" '+(canClose?'':'disabled title="Saldo, viagens e participações ainda possuem pendências."')+' onclick="event.stopPropagation();confirmarConclusaoCentro(\''+esc(o.id)+'\')">Encerrar operação</button></div>';
-    return '<tr class="center-op-row '+(running?'is-running':'')+'" data-op-row="'+esc(o.id)+'" onclick="alternarDetalhesOperacaoCentro(\''+esc(o.id)+'\')" aria-expanded="false"><td><button class="center-op-toggle" type="button" tabindex="-1"><span class="chevron">▶</span>'+esc(o.nome||'Operação')+'</button></td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+drivers.length+'</td><td class="center-op-progress-cell"><div class="center-op-progress-line"><strong>'+esc(num(o.viagensRealizadas))+' / '+esc(num(o.viagensPrevistas))+'</strong><span>'+pct.toFixed(0)+'%</span></div><div class="center-progress-track"><div class="center-progress-fill" style="width:'+pct.toFixed(1)+'%"></div></div><span class="muted small">'+esc(num(o.viagensPrevistas-o.viagensRealizadas))+' viagens pendentes</span></td><td><strong>'+esc(num(o.toneladasMovimentadas))+' / '+esc(num(o.volumeTotal))+' TON</strong><div class="muted small">Saldo: '+esc(num(o.saldo))+' TON</div></td><td><span class="center-op-status '+statusClass+'">'+esc(statusLabel)+'</span></td></tr><tr class="center-op-detail-row" data-op-detail="'+esc(o.id)+'" hidden><td colspan="6"><div class="center-op-driver-panel"><h3>♙ Motoristas da operação ('+drivers.length+')</h3><div class="table-wrap"><table class="center-op-driver-table"><thead><tr><th>Motorista</th><th>Operação</th><th>Conjunto</th><th>Situação atual</th><th>Destino designado</th><th>Origem / Destino</th><th>Última atualização</th></tr></thead><tbody>'+driverRows+'</tbody></table></div>'+actions+'</div></td></tr>';
+    return '<tr class="center-op-row '+(running?'is-running':'')+'" data-op-row="'+esc(o.id)+'" onclick="alternarDetalhesOperacaoCentro(\''+esc(o.id)+'\')" aria-expanded="false"><td><button class="center-op-toggle" type="button" tabindex="-1"><span class="chevron">▶</span>'+esc(o.nome||'Operação')+'</button></td><td>'+esc(o.origem||'—')+' → '+esc(o.destino||'—')+'</td><td>'+drivers.length+'</td><td class="center-op-progress-cell"><div class="center-op-progress-line"><strong>'+esc(num(o.viagensRealizadas))+' / '+esc(num(o.viagensPrevistas))+'</strong><span>'+pct.toFixed(0)+'%</span></div><div class="center-progress-track"><div class="center-progress-fill" style="width:'+pct.toFixed(1)+'%"></div></div><span class="muted small">'+esc(num(o.viagensPrevistas-o.viagensRealizadas))+' viagens pendentes</span></td><td><strong>'+esc(num(o.toneladasMovimentadas))+' / '+esc(num(o.volumeTotal))+' TON</strong><div class="muted small">Concluído: '+esc(num(o.toneladasMovimentadas))+' TON · Pendente descarga: '+esc(num(o.toneladasAguardandoDescarga||0))+' TON</div><div class="muted small">Saldo: '+esc(num(o.saldo))+' TON</div><div class="muted small">Recibos: '+esc(num(o.recibosRecebidos||0))+'/'+esc(num(o.recibosEsperados||0))+'</div></td><td><span class="center-op-status '+statusClass+'">'+esc(statusLabel)+'</span></td></tr><tr class="center-op-detail-row" data-op-detail="'+esc(o.id)+'" hidden><td colspan="6"><div class="center-op-driver-panel"><h3>♙ Motoristas da operação ('+drivers.length+')</h3><div class="table-wrap"><table class="center-op-driver-table"><thead><tr><th>Motorista</th><th>Operação</th><th>Conjunto</th><th>Situação</th><th>Percurso atual</th><th>Destino designado</th><th>Origem / Destino</th><th>Viagens / recibos</th><th>Última atualização</th></tr></thead><tbody>'+driverRows+'</tbody></table></div>'+actions+'</div></td></tr>';
   }
   function alternarDetalhesOperacaoCentro(id){
     const row=document.querySelector('[data-op-row="'+CSS.escape(String(id))+'"]');
@@ -998,7 +932,7 @@
       const future=data.futuras||[],done=data.concluidas||[],cancelled=data.canceladas||[];
       const num=v=>Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
       const awaiting=unique.filter(o=>String(o.status||'').toUpperCase()==='ABERTA'&&!o.conjuntos.length).length;
-      const cards=[['▣','Operações em andamento',k.operacoesEmAndamento||0],['♙','Motoristas em operação',k.motoristasEmOperacao||0],['▦','Aguardando escala',awaiting],['▤','Viagens pendentes',k.viagensPendentes||0],['◉','Movimentadas',num(k.toneladasMovimentadas)+' TON']];
+      const cards=[['▣','Operações em andamento',k.operacoesEmAndamento||0],['♙','Motoristas em operação',k.motoristasEmOperacao||0],['▦','Aguardando escala',awaiting],['▤','Viagens pendentes',k.viagensPendentes||0],['◉','Peso de viagens concluídas',num(k.toneladasMovimentadas)+' TON'],['▧','Recibos recebidos',num(k.recibosRecebidos||0)+' / '+num(k.recibosEsperados||0)],['◷','Peso aguardando descarga',num(k.toneladasAguardandoDescarga||0)+' TON']];
       const table=items=>items.length?'<div class="center-ops-panel"><div class="table-wrap"><table class="center-ops-table"><thead><tr><th>Operação</th><th>Origem / Destino</th><th>Conjuntos</th><th>Progresso</th><th>Movimentação</th><th>Status</th></tr></thead><tbody>'+items.map(renderCardCentro).join('')+'</tbody></table></div></div>':'<div class="center-ops-panel"><div class="empty">Nenhuma operação em andamento.</div></div>';
       const archive=(title,items)=>'<details class="panel center-archives"><summary class="panel-head"><h2>'+title+' ('+items.length+')</h2><span class="muted small">Consultar</span></summary><div class="panel-body">'+(items.length?table(items):'<div class="empty">Nenhum registro.</div>')+'</div></details>';
       host.innerHTML='<div class="center-kpi-strip">'+cards.map(x=>'<div class="center-kpi"><span class="center-kpi-icon">'+x[0]+'</span><div><div class="stat-label">'+esc(x[1])+'</div><div class="stat-value">'+esc(x[2])+'</div></div></div>').join('')+'<div class="center-kpi-actions"><button class="btn btn-secondary" onclick="carregarCentroOperacoes()">↻ Atualizar</button><button class="btn btn-primary" onclick="abrirFormularioOperacaoCentro()">＋ Operação</button></div></div><div class="center-section-title"><h2>Operações em acompanhamento ('+unique.length+')</h2><span>EM ANDAMENTO PRIMEIRO · ATUALIZAÇÃO A CADA 5 MIN</span></div>'+table(unique)+(future.length?archive('Próximas operações',future):'')+archive('Histórico concluído',done)+archive('Operações canceladas',cancelled);
@@ -1712,23 +1646,60 @@
   function renderListaRecibosViagem(id,rows){
     const host=document.getElementById('receipt-list-'+id);if(!host)return;
     if(!rows.length){host.innerHTML='<div class="empty">Nenhum comprovante anexado a esta operação.</div>';return;}
-    host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Arquivo</th><th>Status</th><th>Observações</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(formatDate(String(r.data||'').slice(0,10)))+'</td><td>'+esc(r.tipo)+'</td><td><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir arquivo')+'</a></td><td>'+esc(r.status)+'</td><td>'+esc(r.observacoes||'—')+'</td></tr>').join('')+'</tbody></table></div>';
+    const labels={'AGUARDANDO_ANALISE_IA':'Aguardando leitura da IA','AGUARDANDO_CONFERENCIA':'Aguardando conferência ADM','CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA':'Carregamento conferido · aguardando descarga','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA':'Legado · aguardando descarga','VIAGEM_VALIDADA':'Viagem validada','REJEITADO':'Rejeitado'};
+    host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Arquivo</th><th>Status</th><th>Observações</th><th>Ação</th></tr></thead><tbody>'+rows.map(r=>{
+      const waiting=r.status==='AGUARDANDO_CONFERENCIA';
+      const action=waiting?'<button class="btn btn-primary" type="button" onclick="selecionarAbaOperacao(\''+esc(id)+'\',\'pesagens\')">Abrir conferência</button>':'—';
+      return '<tr><td>'+esc(formatDate(String(r.data||'').slice(0,10)))+'</td><td>'+esc(r.tipo)+'</td><td><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir arquivo')+'</a></td><td>'+esc(labels[r.status]||r.status)+'</td><td>'+esc(r.observacoes||'—')+'</td><td>'+action+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
   }
-  function enviarReciboViagemUI(ev,operacaoId){
+  async function reduzirFotoReciboAdmin(file){
+    if(typeof createImageBitmap!=='function')throw new Error('Este navegador não oferece redução segura da foto. Atualize o Chrome e tente novamente.');
+    let bitmap=null,canvas=null;
+    try{
+      bitmap=await createImageBitmap(file,{resizeWidth:1280,resizeQuality:'high'});
+      const w=bitmap.width||0,h=bitmap.height||0;if(!w||!h)throw new Error('A imagem não possui dimensões válidas.');
+      const scale=Math.min(1,1280/Math.max(w,h)),ow=Math.max(1,Math.round(w*scale)),oh=Math.max(1,Math.round(h*scale));
+      canvas=document.createElement('canvas');canvas.width=ow;canvas.height=oh;
+      const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw new Error('Não foi possível preparar a imagem.');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,ow,oh);ctx.drawImage(bitmap,0,0,ow,oh);
+      bitmap.close();bitmap=null;
+      let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.62));
+      if(blob&&blob.size>1800*1024)blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.48));
+      if(!blob||blob.size>2400*1024)throw new Error('A foto continua pesada após a redução. Enquadre somente o ticket.');
+      return blob;
+    }finally{
+      if(bitmap&&typeof bitmap.close==='function'){try{bitmap.close();}catch(_){}}
+      if(canvas){canvas.width=1;canvas.height=1;}
+    }
+  }
+  async function enviarReciboViagemUI(ev,operacaoId){
     ev.preventDefault();
     const file=document.getElementById('receipt-file-'+operacaoId)?.files?.[0];
     const error=document.getElementById('receipt-error-'+operacaoId),button=document.getElementById('receipt-submit-'+operacaoId);
     if(!file){if(error)error.textContent='Selecione ou fotografe o comprovante.';return;}
-    if(file.size>8*1024*1024){if(error)error.textContent='A imagem ultrapassa 8 MB. Reduza o tamanho e tente novamente.';return;}
-    button.disabled=true;button.textContent='Enviando foto…';if(error)error.textContent='';
-    const reader=new FileReader();
-    reader.onload=function(){
-      const base64=String(reader.result||'').split(',')[1]||'';
-      const data={operacaoId:operacaoId,participacaoId:document.getElementById('receipt-part-'+operacaoId).value,destinoId:document.getElementById('receipt-dest-'+operacaoId).value,tipoRecibo:document.getElementById('receipt-type-'+operacaoId).value,nomeArquivo:file.name,mimeType:file.type,base64:base64,observacoes:document.getElementById('receipt-note-'+operacaoId).value};
-      google.script.run.withSuccessHandler(res=>{toast('Foto armazenada. Leitura da IA iniciada…');google.script.run.withSuccessHandler(ai=>{toast(ai.analiseIA&&ai.analiseIA.status==='ANALISADO'?'Ticket lido pela IA.':'Foto salva; leitura pendente.');renderViagensOperacao(operacaoId);}).withFailureHandler(e=>{if(error)error.textContent=e.message||'A foto foi salva, mas a leitura falhou.';button.disabled=false;button.textContent='Salvar comprovante';}).analisarReciboPortalMotoristaV2(authToken,res.id);}).withFailureHandler(e=>{button.disabled=false;button.textContent='Salvar comprovante';if(error)error.textContent=e.message||'Falha ao enviar foto.';}).registrarReciboViagemFullTime(authToken,data);
-    };
-    reader.onerror=function(){button.disabled=false;button.textContent='Salvar comprovante';if(error)error.textContent='Não foi possível ler a imagem selecionada.';};
-    reader.readAsDataURL(file);
+    if(file.size>25*1024*1024){if(error)error.textContent='A imagem original ultrapassa 25 MB. Tente novamente.';return;}
+    button.disabled=true;button.textContent='Reduzindo foto…';if(error)error.textContent='A foto será reduzida antes do envio para proteger a memória do celular.';
+    try{
+      const blob=await reduzirFotoReciboAdmin(file);
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onerror=()=>reject(new Error('Não foi possível ler a imagem reduzida.'));
+        reader.onload=()=>resolve(String(reader.result||''));reader.readAsDataURL(blob);
+      });
+      const base64=String(dataUrl||'').split(',')[1]||'';
+      if(!base64)throw new Error('A imagem reduzida ficou inválida.');
+      const data={operacaoId:operacaoId,participacaoId:document.getElementById('receipt-part-'+operacaoId).value,destinoId:document.getElementById('receipt-dest-'+operacaoId).value,tipoRecibo:document.getElementById('receipt-type-'+operacaoId).value,nomeArquivo:'ticket-'+Date.now()+'.jpg',mimeType:'image/jpeg',base64:base64,observacoes:document.getElementById('receipt-note-'+operacaoId).value};
+      button.textContent='Enviando foto…';if(error)error.textContent='Enviando imagem reduzida para leitura automática…';
+      google.script.run.withSuccessHandler(res=>{
+        toast('Foto armazenada. Leitura da IA iniciada…');
+        google.script.run.withSuccessHandler(ai=>{
+          toast(ai.analiseIA&&ai.analiseIA.status==='ANALISADO'?'Ticket lido. Aguardando conferência administrativa.':'Foto salva; leitura pendente.');
+          renderViagensOperacao(operacaoId);
+        }).withFailureHandler(e=>{if(error)error.textContent=e.message||'A foto foi salva, mas a leitura falhou.';button.disabled=false;button.textContent='Salvar comprovante';})
+          .analisarReciboPortalMotoristaV2(authToken,res.id);
+      }).withFailureHandler(e=>{button.disabled=false;button.textContent='Salvar comprovante';if(error)error.textContent=e.message||'Falha ao enviar foto.';})
+        .registrarReciboViagemFullTime(authToken,data);
+    }catch(e){button.disabled=false;button.textContent='Salvar comprovante';if(error)error.textContent=e&&e.message?e.message:'Não foi possível processar a foto. A sessão foi preservada.';}
   }
   function renderPesagensOperacao(id){
     const host=document.getElementById('op-pesagens-'+id);if(!host)return;
@@ -1739,25 +1710,40 @@
   }
   function renderPesagensOperacaoLista(id,rows){
     const host=document.getElementById('op-pesagens-'+id);if(!host)return;
-    if(!rows.length){host.innerHTML='<div class="ops-empty-state"><strong>Nenhum ticket recebido</strong><p>Os tickets enviados pelos motoristas aparecerão aqui com a leitura da IA e a conferência administrativa.</p></div>';return;}
-    const labelStatus=s=>({'AGUARDANDO_ANALISE_IA':'Aguardando leitura da IA','AGUARDANDO_CONFERENCIA':'Aguardando conferência','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA':'Carregamento contabilizado · aguardando descarga','VIAGEM_VALIDADA':'Viagem validada','ERRO':'Falha na leitura'}[s]||s||'Sem status');
+    if(!rows.length){host.innerHTML='<div class="ops-empty-state"><strong>Nenhum ticket recebido</strong><p>Os tickets enviados pelos motoristas aparecerão aqui para conferência administrativa.</p></div>';return;}
+    const labels={'AGUARDANDO_ANALISE_IA':'Aguardando leitura da IA','AGUARDANDO_CONFERENCIA':'Aguardando conferência ADM','CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA':'Carregamento conferido · aguardando descarga','CARREGAMENTO_CONTABILIZADO_AGUARDANDO_DESCARGA':'Legado · aguardando descarga','VIAGEM_VALIDADA':'Viagem validada','REJEITADO':'Rejeitado','ERRO':'Falha na leitura'};
+    const fields=[['numero_documento','Número do ticket'],['data_hora','Data/hora'],['placa_veiculo','Placa'],['motorista','Motorista'],['produto','Produto'],['peso_bruto_kg','Peso bruto (kg)'],['tara_kg','Tara (kg)'],['peso_liquido_kg','Peso líquido (kg)'],['unidade_peso','Unidade'],['origem','Origem'],['destino_impresso','Destino impresso']];
     const cards=rows.map(r=>{
-      const ai=r.iaDados||{},done=r.viagemValidada==='SIM'||r.status==='VIAGEM_VALIDADA',loadDone=r.contabilizacaoPeso==='CONFIRMADA';
-      const fields=[['Número do ticket',ai.numero_documento||r.numeroTicket],['Data/hora',ai.data_hora],['Placa',ai.placa_veiculo],['Motorista',ai.motorista],['Produto',ai.produto],['Peso bruto',ai.peso_bruto_kg],['Tara',ai.tara_kg],['Peso líquido',ai.peso_liquido_kg],['Origem',ai.origem],['Destino impresso',ai.destino_impresso],['Confiança',ai.confianca_geral!=null?(Math.round(Number(ai.confianca_geral)*100)+'%'):'—']];
-      const details=fields.filter(x=>x[1]!==undefined&&x[1]!==null&&String(x[1])!=='').map(x=>'<div class="ops-info-line"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join('');
-      const needs=ai.precisa_complemento===true||Number(ai.confianca_geral||0)<0.8;
-      const action=!done&&r.status==='AGUARDANDO_CONFERENCIA'?(r.tipo==='CARREGAMENTO'&&!loadDone?'<button class="btn btn-primary" type="button" onclick="confirmarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\'CARREGAMENTO\')">Conferir e contabilizar carregamento</button>':r.tipo==='DESCARGA'?'<button class="btn btn-primary" type="button" onclick="confirmarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\'DESCARGA\')">Conferir e concluir viagem</button>':''):'';
-      const warning=needs&&!r.complementoConfirmado?'<div class="notice">A IA sinalizou campos duvidosos. Confira a imagem e registre um complemento antes de confirmar.</div>':'';
-      return '<article class="ops-info-card" style="margin-bottom:14px"><div class="panel-head"><div><strong>'+esc(r.tipo==='CARREGAMENTO'?'Ticket de carregamento':r.tipo==='DESCARGA'?'Ticket de descarga':r.tipo)+'</strong><div class="muted small">'+esc(formatDate(String(r.data||'').slice(0,10)))+' · '+esc(r.motoristaId||'Motorista não identificado')+'</div></div><span class="badge '+(done?'badge-success':loadDone?'badge-pending':'badge-pending')+'">'+esc(labelStatus(r.status))+'</span></div><div class="ops-detail-grid">'+details+'</div><p class="small muted">Arquivo: <a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir foto original')+'</a></p>'+(r.observacoes?'<p class="small">Observações: '+esc(r.observacoes)+'</p>':'')+warning+(action?'<div class="form-actions">'+action+'</div>':'')+(done?'<p class="notice">Esta viagem já foi validada. O peso não será lançado novamente.</p>':'')+'</article>';
+      const ai=r.dadosConferidos||r.iaDados||{},done=r.viagemValidada==='SIM'||r.status==='VIAGEM_VALIDADA',waiting=r.status==='AGUARDANDO_CONFERENCIA';
+      const editor=waiting?'<div class="ops-info-card" data-ticket-review="'+esc(r.id)+'" style="margin-top:12px"><h4>Conferência humana dos dados</h4><div class="form-grid"><div class="field"><label>Tipo do documento</label><select data-review-field="tipo_documento"><option value="CARREGAMENTO" '+(String(ai.tipo_documento||r.tipo).toUpperCase()==='CARREGAMENTO'?'selected':'')+'>Carregamento</option><option value="DESCARGA" '+(String(ai.tipo_documento||r.tipo).toUpperCase()==='DESCARGA'?'selected':'')+'>Descarga</option></select></div>'+fields.map(f=>'<div class="field"><label>'+f[1]+'</label><input type="text" data-review-field="'+f[0]+'" value="'+esc(ai[f[0]]==null?'':ai[f[0]])+'" maxlength="500"></div>').join('')+'</div><label class="field" style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" data-review-image> Confirmei que a foto original está nítida e permite ler os dados.</label><label class="field" style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-review-data> Conferi cada campo acima comparando com a foto original.</label><div class="form-actions"><button class="btn btn-secondary" type="button" onclick="salvarConferenciaTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\')">Salvar revisão</button>'+(r.conferenciaAdmin==='REVISADA'?'<button class="btn btn-primary" type="button" onclick="autorizarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(r.tipo)+'\')">Autorizar e contabilizar</button>':'')+'<button class="btn btn-danger" type="button" onclick="rejeitarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\')">Rejeitar / solicitar nova foto</button></div><small class="muted">A IA apenas sugere os dados. Nada será contabilizado até a autorização do administrador.</small></div>':'';
+      const statusNote=r.status==='CARREGAMENTO_CONFERIDO_AGUARDANDO_DESCARGA'?'<div class="notice">Carregamento conferido. Peso pendente: '+esc(String(r.pesoPendenteDescargaToneladas||r.pesoContabilizadoToneladas||'—')+' TON')+'. O peso só entra no saldo após a descarga ser conferida.</div>':r.status==='REJEITADO'?'<div class="notice error">Recibo rejeitado: '+esc(r.motivoRejeicao||'solicitar nova foto')+'</div>':done?'<div class="notice">Viagem validada. Peso contabilizado uma única vez após a conferência da descarga.</div>':'';
+      const rejectAction=['AGUARDANDO_ANALISE_IA','ANALISANDO_IA','ERRO'].includes(r.status)?'<div class="form-actions"><button class="btn btn-danger" type="button" onclick="rejeitarTicketAdminUI(\''+esc(r.id)+'\',\''+esc(id)+'\')">Rejeitar / solicitar nova foto</button></div>':'';
+      const details=fields.map(f=>'<div class="ops-info-line"><span>'+f[1]+'</span><strong>'+esc(ai[f[0]]==null?'—':ai[f[0]])+'</strong></div>').join('');
+      return '<article class="ops-info-card" style="margin-bottom:14px"><div class="panel-head"><div><strong>'+esc(r.tipo==='CARREGAMENTO'?'Ticket de carregamento':r.tipo==='DESCARGA'?'Ticket de descarga':r.tipo)+'</strong><div class="muted small">'+esc(formatDate(String(r.data||'').slice(0,10)))+' · '+esc(r.motoristaId||'Motorista não identificado')+'</div></div><span class="badge '+(done?'badge-success':'badge-pending')+'">'+esc(labels[r.status]||r.status||'Sem status')+'</span></div><div class="ops-detail-grid">'+details+'</div><p class="small muted">Foto original: <a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.nome||'Abrir foto original')+'</a></p>'+(r.observacoes?'<p class="small">Observações: '+esc(r.observacoes)+'</p>':'')+statusNote+rejectAction+editor+'</article>';
     }).join('');
-    host.innerHTML='<div class="panel"><div class="panel-head"><h3>Conferência de tickets e pesagens</h3><span class="muted small">'+rows.length+' registro(s)</span><button class="btn btn-secondary" type="button" onclick="renderPesagensOperacao(\''+esc(id)+'\')">↻ Atualizar</button></div><div class="panel-body">'+cards+'</div></div>';
+    host.innerHTML='<div class="panel"><div class="panel-head"><h3>Conferência de tickets e pesagens</h3><span class="muted small">'+rows.length+' recibo(s)</span><button class="btn btn-secondary" type="button" onclick="renderPesagensOperacao(\''+esc(id)+'\')">↻ Atualizar</button></div><div class="panel-body">'+cards+'</div></div>';
   }
-  async function confirmarTicketAdminUI(reciboId,operacaoId,tipo){
-    const message=tipo==='CARREGAMENTO'?'Confirma os dados deste ticket? O peso líquido será lançado uma única vez no saldo da operação.':'Confirma este ticket de descarga? A viagem será concluída sem descontar o peso novamente.';
-    if(!await uiConfirm(message,{title:'Conferir ticket',ok:'Confirmar'}))return;
+  function salvarConferenciaTicketAdminUI(reciboId,operacaoId){
+    const box=document.querySelector('[data-ticket-review="'+reciboId+'"]');if(!box)return;
+    const dados={};box.querySelectorAll('[data-review-field]').forEach(el=>dados[el.dataset.reviewField]=el.value);
+    const imagemLegivel=!!box.querySelector('[data-review-image]')?.checked,dadosConfirmados=!!box.querySelector('[data-review-data]')?.checked;
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Revisão salva.');renderPesagensOperacao(operacaoId);})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível salvar a revisão.',true))
+      .salvarConferenciaReciboViagemFullTime(authToken,reciboId,dados,imagemLegivel,dadosConfirmados);
+  }
+  function autorizarTicketAdminUI(reciboId,operacaoId,tipo){
     const fn=tipo==='CARREGAMENTO'?'confirmarTicketCarregamentoFullTime':'confirmarTicketDescargaFullTime';
-    google.script.run.withSuccessHandler(res=>{toast(res.message||'Ticket conferido.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);})
-      .withFailureHandler(err=>toast(err.message||'Não foi possível confirmar o ticket.',true))[fn](authToken,reciboId);
+    const msg=tipo==='CARREGAMENTO'?'Autorizar este carregamento? O peso ficará pendente até a conferência do ticket de descarga.':'Autorizar esta descarga? A viagem será concluída e o peso será contabilizado uma única vez.';
+    if(!confirm(msg))return;
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Ticket autorizado.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);if(currentPage==='centro')carregarCentroOperacoes();})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível autorizar o ticket.',true))[fn](authToken,reciboId);
+  }
+  function rejeitarTicketAdminUI(reciboId,operacaoId){
+    const motivo=prompt('Informe o motivo da rejeição e se é necessária uma nova foto:');
+    if(motivo===null)return;
+    google.script.run.withSuccessHandler(res=>{toast(res.message||'Recibo rejeitado.');renderPesagensOperacao(operacaoId);renderViagensOperacao(operacaoId);})
+      .withFailureHandler(err=>toast(err.message||'Não foi possível rejeitar o recibo.',true))
+      .rejeitarReciboViagemFullTime(authToken,reciboId,motivo);
   }
   function renderDocumentosOperacao(id){
     const host=document.getElementById('op-documentos-'+id);if(!host)return;
