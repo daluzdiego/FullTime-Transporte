@@ -810,6 +810,7 @@
     }
     const needs=ai.status!=='ANALISADO'||d.precisa_complemento===true||(Array.isArray(d.campos_duvidosos)&&d.campos_duvidosos.length>0)||Number(d.confianca_geral||0)<0.8;
     if(needs)out+='<div class="field" style="margin-top:10px"><label>Complemento — informe somente os dados que a IA não conseguiu ler</label><textarea id="receipt-note-'+participacaoId+'" rows="2" maxlength="1000" placeholder="Informe o dado ausente ou ilegível"></textarea><button class="btn btn-secondary" type="button" id="receipt-save-note-'+participacaoId+'">Salvar complemento</button></div>';
+    if(ai.status==='ANALISADO'&&!res.analiseIA?.autoConfirmacao?.ok)out+='<section class="receipt-ai-result" style="margin-top:12px"><strong>Corrigir dados lidos pela IA</strong><p class="muted small">Confira a foto original. As correções ficam registradas no histórico; divergências de placa ou operação continuam sujeitas à validação.</p>'+[['numero_documento','Número do ticket'],['placa_veiculo','Placa(s)'],['peso_bruto_kg','Peso bruto'],['tara_kg','Tara'],['peso_liquido_kg','Peso líquido'],['unidade_peso','Unidade (KG ou T)']].map(x=>'<label>'+x[1]+'</label><input id="receipt-fix-'+participacaoId+'-'+x[0]+'" value="'+esc(d[x[0]]??'')+'" style="width:100%;margin:4px 0 8px">').join('')+'<button class="btn btn-secondary" type="button" id="receipt-fix-save-'+participacaoId+'">Salvar correções e validar</button></section>';
     if(d.campos_duvidosos&&d.campos_duvidosos.length)out+='<small>Conferir: '+esc(d.campos_duvidosos.join(', '))+'</small>';
     const detected=String(d.tipo_documento||'').toUpperCase();
     const selected=String(tipoSelecionado||'').toUpperCase();
@@ -825,7 +826,10 @@
     host.innerHTML=out;
     const saveNote=document.getElementById('receipt-save-note-'+participacaoId);
     if(saveNote)saveNote.addEventListener('click',()=>salvarComplementoReciboPortal(participacaoId,res.id));
-    if(ai.status==='ANALISADO'&&validDetected&&!mismatch)host.insertAdjacentHTML('beforeend','<div class="notice" style="margin-top:10px"><strong>Comprovante enviado para conferência administrativa.</strong><br>O peso e a viagem só serão contabilizados depois da revisão e autorização do administrador.</div>');
+    const fixButton=document.getElementById('receipt-fix-save-'+participacaoId);
+    if(fixButton)fixButton.addEventListener('click',()=>corrigirDadosReciboPortal(participacaoId,res.id));
+    if(res.analiseIA?.autoConfirmacao?.ok)host.insertAdjacentHTML('beforeend','<div class="notice" style="margin-top:10px"><strong>✓ Validação automática concluída.</strong><br>'+esc(res.analiseIA.autoConfirmacao.message||'Ticket validado.')+'</div>');
+    else if(ai.status==='ANALISADO'&&validDetected&&!mismatch)host.insertAdjacentHTML('beforeend','<div class="notice" style="margin-top:10px"><strong>Revisão necessária.</strong><br>'+(res.analiseIA?.autoConfirmacao?.mensagem?esc(res.analiseIA.autoConfirmacao.mensagem):'A leitura não atingiu todos os critérios automáticos. Corrija os campos ou aguarde o administrador.')+'</div>');
     if(preview)preview.innerHTML='<span>Foto enviada · '+(ai.status==='ANALISADO'?'leitura da IA concluída':'aguardando leitura/conferência')+'</span>';
     if(form)form.querySelectorAll('button').forEach(b=>b.disabled=false);
     if(ai.status==='ANALISADO')toast(mismatch?'A IA identificou uma divergência no tipo. Corrija antes de confirmar.':'Ticket lido. Confira os dados antes de confirmar.');
@@ -872,6 +876,21 @@
     if(host)host.querySelectorAll('button').forEach(b=>b.disabled=true);
     google.script.run.withSuccessHandler(res=>{if(host)host.innerHTML='<div class="notice"><strong>✓ '+esc(res.message||'Viagem validada.')+'</strong></div><div class="receipt-ai-result">Status: VIAGEM VÁLIDA E CONTABILIZADA<br>O peso não foi lançado novamente.</div>';const form=document.querySelector('#portal-receipt-'+participacaoId+' form');if(form){form.elements.fotoBase64.value='';form.elements.nomeArquivo.value='';form.elements.mimeType.value='';form.querySelectorAll('input[type=file]').forEach(el=>el.value='');}toast('Viagem concluída e contabilizada.');}).withFailureHandler(e=>{if(host)host.insertAdjacentHTML('beforeend','<div class="notice" style="border-color:#f3c4c4;color:#9b2929">'+esc(e.message||'Falha ao confirmar descarga.')+'</div>');if(host)host.querySelectorAll('button').forEach(b=>b.disabled=false);}).confirmarTicketDescargaFullTime(authToken,reciboId);
   }
+  function corrigirDadosReciboPortal(participacaoId,reciboId){
+    const keys=['numero_documento','placa_veiculo','peso_bruto_kg','tara_kg','peso_liquido_kg','unidade_peso'];
+    const corrections={};
+    keys.forEach(k=>{const el=document.getElementById('receipt-fix-'+participacaoId+'-'+k);if(el)corrections[k]=el.value;});
+    const button=document.getElementById('receipt-fix-save-'+participacaoId);if(button){button.disabled=true;button.textContent='Validando…';}
+    google.script.run.withSuccessHandler(res=>{
+      const host=document.getElementById('receipt-ai-result-'+participacaoId);
+      if(host)host.innerHTML='<div class="notice"><strong>✓ '+esc(res.message||'Correções salvas.')+'</strong></div><p>'+esc(res.confirmacao?.message||'Aguardando validação operacional.')+'</p>';
+      toast(res.message||'Dados corrigidos.');
+    }).withFailureHandler(e=>{
+      if(button){button.disabled=false;button.textContent='Salvar correções e validar';}
+      toast(e.message||'Não foi possível validar as correções.',true);
+    }).corrigirDadosReciboPortalMotoristaV2(authToken,reciboId,corrections);
+  }
+
   function salvarComplementoReciboPortal(participacaoId,reciboId){
     const note=document.getElementById('receipt-note-'+participacaoId)?.value||'';
     if(!note.trim()){toast('Informe o complemento.',true);return;}
