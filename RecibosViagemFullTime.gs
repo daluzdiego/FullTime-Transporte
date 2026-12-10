@@ -537,7 +537,7 @@ function ftTicketCheckUniqueNumber_(ticketMap,number,exceptId){
   var rows=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
   rows.forEach(function(r){
     if(String(r[map.ID]||'')===String(exceptId))return;
-    var meta=ftTicketJsonMeta_(r,map),existing=String(meta.numeroTicket||'').replace(/\s+/g,'').toUpperCase();
+    var meta=ftTicketJsonMeta_(r,map),existing=String(meta.numeroTicket||(meta.dadosConferidos||{}).numero_documento||(meta.iaDados||{}).numero_documento||'').replace(/\s+/g,'').toUpperCase();
     if(existing&&existing===number)throw new Error('Este número de ticket já foi utilizado no sistema. Não contabilizei novamente.');
   });
 }
@@ -558,7 +558,7 @@ function salvarConferenciaReciboViagemFullTime(token,reciboId,dados,imagemLegive
   if(!reviewed.numero_documento||!reviewed.placa_veiculo||!reviewed.peso_liquido_kg)throw new Error('Número do ticket, placa e peso líquido são obrigatórios.');
   ftTicketWeightTons_(reviewed);
   if(type!==String(row[map.TIPO_RECIBO]||'').toUpperCase())sh.getRange(rn,map.TIPO_RECIBO+1).setValue(type);
-  meta.iaDados=reviewed;meta.dadosConferidos=reviewed;meta.conferenciaAdmin='REVISADA';meta.imagemLegivel=true;meta.dadosConfirmados=true;meta.conferidoPor=session.login||'ADMIN';meta.conferidoEm=new Date().toISOString();meta.revisaoManual=true;
+  meta.iaDados=reviewed;meta.dadosConferidos=reviewed;meta.numeroTicket=reviewed.numero_documento;meta.conferenciaAdmin='REVISADA';meta.imagemLegivel=true;meta.dadosConfirmados=true;meta.conferidoPor=session.login||'ADMIN';meta.conferidoEm=new Date().toISOString();meta.revisaoManual=true;
   ftTicketSaveMeta_(sh,rn,map,meta);
   if(typeof auditar_==='function')auditar_(session,'RECIBO_CONFERIDO_MANUALMENTE','OPERACAO',String(row[map.OPERACAO_ID]||''),'Recibo '+reciboId+' revisado; ticket='+reviewed.numero_documento+'; placa='+reviewed.placa_veiculo+'; peso='+reviewed.peso_liquido_kg+'.');
   return {ok:true,message:'Conferência salva. Agora você pode autorizar a contabilização.',dados:reviewed};
@@ -717,7 +717,7 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     var ops=ss.getSheetByName('OPERACOES');
     if(!moveSh||!parts||!ops)throw new Error('Falta uma guia obrigatória para validar a descarga.');
     var mm=ftMvpMap_(moveSh),pm=ftMvpMap_(parts),om=ftMvpMap_(ops);
-    var moveRequired=['ID','VIAGEM_CONCLUIDA','QUANTIDADE_VIAGENS','OBSERVACOES'];
+    var moveRequired=['ID','VIAGEM_CONCLUIDA','QUANTIDADE_VIAGENS','OBSERVACOES','TONELADAS','PARTICIPACAO_ID','ID_DESTINO'];
     var partRequired=['ID','OPERACAO_ID','VIAGENS_CONCLUIDAS','TONELADAS_MOVIMENTADAS'];
     var opRequired=['ID','VIAGENS_REALIZADAS','SALDO_TONELADAS','VOLUME_TOTAL_TONELADAS'];
     moveRequired.forEach(function(k){if(ftMvpCol_(mm,k)===undefined)throw new Error('Coluna obrigatória ausente em MOVIMENTACOES_OPERACAO: '+k);});
