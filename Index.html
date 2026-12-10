@@ -724,7 +724,7 @@
       const destino=(destinos||[]).find(d=>String(d.id)===String(offer.destinoOperacaoId||''));
       if(!destino){host.dataset.loaded='1';host.classList.add('is-open');host.innerHTML='<div class="notice">Seu destino ainda não está definido nesta operação. Avise o administrador antes de enviar o ticket.</div>';return;}
       host.dataset.loaded='1';host.classList.add('is-open');
-      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="document.getElementById(\'receipt-camera-'+esc(participacaoId)+'\').click()">📷 Tirar foto agora</button><button class="btn btn-secondary" type="button" onclick="document.getElementById(\'receipt-gallery-'+esc(participacaoId)+'\').click()">Escolher da galeria</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" aria-label="Fotografar ticket com câmera traseira" style="position:fixed;left:-10000px;width:1px;height:1px;opacity:0" onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><input id="receipt-gallery-'+esc(participacaoId)+'" type="file" accept="image/*" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Confira os dados antes de confirmar.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
+      host.innerHTML='<form class="portal-receipt-form" onsubmit="return false"><h3>Comprovante da viagem</h3><div class="driver-assigned"><small>DESTINO IDENTIFICADO AUTOMATICAMENTE</small><strong>'+esc(destino.cliente||'Destino designado')+'</strong><span>'+esc([destino.local,destino.cidadeUf].filter(Boolean).join(' · '))+'</span></div><label>O que você vai registrar?</label><select name="tipoRecibo" required style="display:none"><option value="CARREGAMENTO">Ticket de carregamento</option><option value="DESCARGA">Ticket de descarga</option></select><div class="receipt-type-actions"><button class="receipt-type-btn receipt-type-loading is-selected" type="button" data-receipt-type="CARREGAMENTO" aria-pressed="true">🚚 <span>Registrar carregamento</span></button><button class="receipt-type-btn receipt-type-unloading" type="button" data-receipt-type="DESCARGA" aria-pressed="false">📥 <span>Registrar descarga</span></button></div><div class="receipt-camera-actions"><button class="btn btn-primary" type="button" onclick="document.getElementById(\'receipt-camera-'+esc(participacaoId)+'\').click()">📷 Tirar foto agora</button><button class="btn btn-secondary" type="button" onclick="document.getElementById(\'receipt-gallery-'+esc(participacaoId)+'\').click()">Escolher da galeria</button></div><input id="receipt-camera-'+esc(participacaoId)+'" type="file" accept="image/*" capture="environment" aria-label="Fotografar ticket com câmera traseira" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><input id="receipt-gallery-'+esc(participacaoId)+'" type="file" accept="image/*" hidden onchange="prepararFotoReciboPortal(this,\''+esc(participacaoId)+'\',\''+esc(operacaoId)+'\')"><div id="receipt-photo-preview-'+esc(participacaoId)+'" class="receipt-photo-preview"><span>Nenhuma foto selecionada</span></div><small>A IA fará a leitura assim que a foto for carregada. Confira os dados antes de confirmar.</small><input type="hidden" name="fotoBase64"><input type="hidden" name="mimeType"><input type="hidden" name="nomeArquivo"><div class="portal-receipt-error" aria-live="polite"></div><div id="receipt-ai-result-'+esc(participacaoId)+'"></div></form>';
       host.querySelectorAll('[data-receipt-type]').forEach(button=>button.addEventListener('click',()=>selecionarTipoReciboPortal(participacaoId,button.dataset.receiptType)));
     }).withFailureHandler(e=>{host.classList.remove('is-loading');host.classList.add('is-open');host.innerHTML='<div class="notice">'+esc(e.message||'Não foi possível consultar o destino.')+'</div>';}).listarDestinosPortalMotoristaFullTime(authToken,operacaoId,participacaoId);
   }
@@ -743,64 +743,62 @@
   }
 
   function prepararFotoReciboPortal(fileInput,participacaoId,operacaoId){
-    const selectedFile = fileInput && fileInput.files && fileInput.files.length ? fileInput.files.item(0) : null;
-    if(!selectedFile) return;
-    const receiptHost = document.getElementById('portal-receipt-'+participacaoId);
-    const form = receiptHost ? receiptHost.querySelector('form') : null;
-    if(!form) return;
-    const error = form.querySelector('.portal-receipt-error');
-    const preview = document.getElementById('receipt-photo-preview-'+participacaoId);
-    const controls = form.querySelectorAll('button');
-    const setBusy = busy => controls.forEach(control => { control.disabled = !!busy; });
-    if(!selectedFile.type || !selectedFile.type.toLowerCase().startsWith('image/')){
-      error.textContent = 'Selecione uma imagem válida.';
-      fileInput.value = '';
-      return;
-    }
-    if(selectedFile.size > 15 * 1024 * 1024){
-      error.textContent = 'A imagem deve ter no máximo 15 MB.';
-      fileInput.value = '';
-      return;
-    }
-    error.textContent = 'Preparando a foto para leitura automática…';
+    const selectedFile=fileInput&&fileInput.files&&fileInput.files.length?fileInput.files.item(0):null;
+    if(!selectedFile)return;
+    const host=document.getElementById('portal-receipt-'+participacaoId);
+    const form=host?host.querySelector('form'):null;
+    if(!form)return;
+    const error=form.querySelector('.portal-receipt-error');
+    const preview=document.getElementById('receipt-photo-preview-'+participacaoId);
+    const controls=form.querySelectorAll('button');
+    const setBusy=busy=>controls.forEach(button=>{button.disabled=!!busy;});
+    const fail=message=>{error.textContent=message;setBusy(false);fileInput.value='';};
+    if(!selectedFile.type||!selectedFile.type.toLowerCase().startsWith('image/')){fail('Selecione uma imagem válida.');return;}
+    if(selectedFile.size>20*1024*1024){fail('A foto original deve ter no máximo 20 MB.');return;}
+    error.textContent='Otimizando a foto para envio…';
     setBusy(true);
-    const fileReader = new FileReader();
-    fileReader.onerror = function(){
-      error.textContent = 'Não foi possível abrir a foto. Tente novamente.';
-      setBusy(false);
+    let sourceUrl='';
+    const photo=new Image();
+    const release=()=>{if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl='';}photo.onload=null;photo.onerror=null;photo.src='';};
+    photo.onerror=()=>{release();fail('A imagem não pôde ser aberta. Tente novamente.');};
+    photo.onload=()=>{
+      let canvas=null;
+      try{
+        const width=photo.naturalWidth||photo.width,height=photo.naturalHeight||photo.height;
+        if(!width||!height)throw new Error('A foto não possui dimensões válidas.');
+        const maxSide=1600,scale=Math.min(1,maxSide/Math.max(width,height));
+        canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(width*scale));
+        canvas.height=Math.max(1,Math.round(height*scale));
+        const ctx=canvas.getContext('2d',{alpha:false});
+        if(!ctx)throw new Error('Não foi possível preparar a imagem neste navegador.');
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(photo,0,0,canvas.width,canvas.height);
+        canvas.toBlob(blob=>{
+          try{
+            if(!blob)throw new Error('Não foi possível compactar a foto.');
+            if(blob.size>3.8*1024*1024)throw new Error('A foto ainda ficou muito grande. Aproxime o ticket e fotografe novamente.');
+            const reader=new FileReader();
+            reader.onerror=()=>fail('Não foi possível preparar a foto compactada.');
+            reader.onload=()=>{
+              const dataUrl=String(reader.result||''),encoded=(dataUrl.split(',')[1]||'');
+              if(!encoded||encoded.length>5300000){fail('A foto excedeu o limite seguro de envio.');return;}
+              form.elements.fotoBase64.value=dataUrl;
+              form.elements.mimeType.value='image/jpeg';
+              form.elements.nomeArquivo.value=(selectedFile.name||'ticket').replace(/\\.[^.]+$/,'')+'.jpg';
+              preview.innerHTML='<img alt="Prévia otimizada do ticket" src="'+dataUrl+'"><span>Foto otimizada · enviando para leitura…</span>';
+              release();
+              if(canvas){canvas.width=1;canvas.height=1;canvas=null;}
+              fileInput.value='';
+              enviarReciboPortal(participacaoId,operacaoId);
+            };
+            reader.readAsDataURL(blob);
+          }catch(e){release();if(canvas){canvas.width=1;canvas.height=1;canvas=null;}fail(e.message||'Falha ao otimizar a foto.');}
+        },'image/jpeg',0.72);
+      }catch(e){release();if(canvas){canvas.width=1;canvas.height=1;canvas=null;}fail(e.message||'Falha ao preparar a foto.');}
     };
-    fileReader.onload = function(){
-      const photo = new Image();
-      photo.onerror = function(){
-        error.textContent = 'A imagem não pôde ser processada. Tente outra foto.';
-        setBusy(false);
-      };
-      photo.onload = function(){
-        try{
-          const maxSide = 2200;
-          const resizeFactor = Math.min(1, maxSide / Math.max(photo.naturalWidth || photo.width, photo.naturalHeight || photo.height));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round((photo.naturalWidth || photo.width) * resizeFactor));
-          canvas.height = Math.max(1, Math.round((photo.naturalHeight || photo.height) * resizeFactor));
-          const context = canvas.getContext('2d');
-          if(!context) throw new Error('Não foi possível preparar a imagem neste navegador.');
-          context.drawImage(photo, 0, 0, canvas.width, canvas.height);
-          const imageDataUrl = canvas.toDataURL('image/jpeg', 0.88);
-          const encodedImage = imageDataUrl.split(',')[1] || '';
-          if(!encodedImage || encodedImage.length > 11500000) throw new Error('A foto ficou muito grande. Tente fotografar o ticket mais de perto.');
-          form.elements.fotoBase64.value = imageDataUrl;
-          form.elements.mimeType.value = 'image/jpeg';
-          form.elements.nomeArquivo.value = (selectedFile.name || 'ticket').replace(/\\.[^.]+$/, '') + '.jpg';
-          preview.innerHTML = '<img alt="Prévia do ticket" src="'+imageDataUrl+'"><span>Foto carregada · iniciando leitura da IA…</span>';
-          enviarReciboPortal(participacaoId,operacaoId);
-        }catch(processError){
-          error.textContent = processError && processError.message ? processError.message : 'Falha ao preparar a foto.';
-          setBusy(false);
-        }
-      };
-      photo.src = String(fileReader.result || '');
-    };
-    fileReader.readAsDataURL(selectedFile);
+    sourceUrl=URL.createObjectURL(selectedFile);
+    photo.src=sourceUrl;
   }
   function anexarBotaoConfirmacaoTicketPortal(host,reciboId,participacaoId,tipo,needs){
     const action=tipo==='CARREGAMENTO'?'confirmarTicketCarregamentoPortal':'confirmarTicketDescargaPortal';
@@ -878,7 +876,9 @@
     const tipoSelecionado=form.elements.tipoRecibo.value;
     error.textContent='Enviando a foto…';
     const data={operacaoId:operacaoId,participacaoId:participacaoId,tipoRecibo:tipoSelecionado,mimeType:'image/jpeg',nomeArquivo:form.elements.nomeArquivo.value,base64:dataUrl,observacoes:''};
+    form.elements.fotoBase64.value='';
     google.script.run.withSuccessHandler(upload=>{
+      data.base64='';
       error.textContent='Foto salva. Iniciando leitura automática…';
       if(preview)preview.innerHTML='<span>Foto recebida · a IA está lendo o comprovante…</span>';
       google.script.run.withSuccessHandler(result=>{
