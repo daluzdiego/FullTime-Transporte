@@ -121,7 +121,7 @@ function obterCentroOperacoesFullTime(token) {
     const status=String(o.STATUS||'');
     return {id,nome:String(o.NOME_OPERACAO||''),cliente:String(o.CLIENTE||''),status,data:String(o.DATA_OPERACAO||''),origem:String(o.ORIGEM||''),destino:String(o.DESTINO||''),
       distanciaKm:FT_CENTRO_num_(o.DISTANCIA_KM),produto:String(o.PRODUTO_SERVICO||o.PRODUTO||''),volumeTotal:planned,toneladasMovimentadas:moved,
-      toneladasAguardandoDescarga:pendingWeight,saldo:FT_CENTRO_num_(o.SALDO_TONELADAS),excedente:progress.excedente,percentualCarregado:progress.percentual,
+      toneladasAguardandoDescarga:pendingWeight,saldo:progress.falta,excedente:progress.excedente,percentualCarregado:progress.percentual,
       viagensPrevistas:tripsPlanned,viagensRealizadas:trips,recibosEsperados:expectedReceipts,recibosRecebidos:receivedReceipts,recibosPendentes:pendingReceipts,recibosRejeitados:rejectedReceipts,
       sugestaoConclusao:sugestaoConclusao,conjuntos:driverRows,destinos:opDestinations,motoristas:driverRows};
   });
