@@ -567,7 +567,7 @@ function rejeitarReciboViagemFullTime(token,reciboId,motivo){
   var session=obterSessao_(token);exigirAdmin_(session);motivo=String(motivo||'').trim().slice(0,500);
   if(!motivo)throw new Error('Informe por que o recibo foi rejeitado.');
   var ticket=ftTicketOwnedRow_(session,reciboId),sh=ticket.sheet,map=ticket.map,row=ticket.row,rn=ticket.rowNumber;
-  if(String(row[map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA')throw new Error('Somente recibos ainda não aprovados podem ser rejeitados.');
+  if(['AGUARDANDO_CONFERENCIA','AGUARDANDO_ANALISE_IA','ANALISANDO_IA','ERRO'].indexOf(String(row[map.STATUS]||''))<0)throw new Error('Somente recibos ainda não aprovados podem ser rejeitados.');
   var meta=ftTicketJsonMeta_(row,map);meta.conferenciaAdmin='REJEITADA';meta.rejeitadoPor=session.login||'ADMIN';meta.rejeitadoEm=new Date().toISOString();meta.motivoRejeicao=motivo;
   ftTicketSaveMeta_(sh,rn,map,meta);sh.getRange(rn,map.STATUS+1).setValue('REJEITADO');
   if(typeof auditar_==='function')auditar_(session,'RECIBO_REJEITADO','OPERACAO',String(row[map.OPERACAO_ID]||''),'Recibo '+reciboId+' rejeitado: '+motivo);
