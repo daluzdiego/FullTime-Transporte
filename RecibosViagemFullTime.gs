@@ -202,7 +202,7 @@ function analisarReciboPortalMotoristaV2(token,reciboId){
 
 /** Corrige o tipo selecionado somente após leitura da IA e antes de qualquer contabilização. */
 function corrigirTipoReciboViagemFullTime(token,reciboId,tipoCorrigido){
-  var session=obterSessao_(token),tipo=String(tipoCorrigido||'').trim().toUpperCase();
+  var session=obterSessao_(token);exigirAdmin_(session);var tipo=String(tipoCorrigido||'').trim().toUpperCase();
   if(['CARREGAMENTO','DESCARGA'].indexOf(tipo)<0)throw new Error('Tipo corrigido inválido.');
   var lock=LockService.getScriptLock();lock.waitLock(10000);
   try{
