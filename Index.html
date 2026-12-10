@@ -742,7 +742,7 @@
     });
   }
 
-  function prepararFotoReciboPortal(fileInput,participacaoId,operacaoId){
+  async function prepararFotoReciboPortal(fileInput,participacaoId,operacaoId){
     const selectedFile=fileInput&&fileInput.files&&fileInput.files.length?fileInput.files.item(0):null;
     if(!selectedFile)return;
     const host=document.getElementById('portal-receipt-'+participacaoId);
@@ -752,53 +752,72 @@
     const preview=document.getElementById('receipt-photo-preview-'+participacaoId);
     const controls=form.querySelectorAll('button');
     const setBusy=busy=>controls.forEach(button=>{button.disabled=!!busy;});
-    const fail=message=>{error.textContent=message;setBusy(false);fileInput.value='';};
-    if(!selectedFile.type||!selectedFile.type.toLowerCase().startsWith('image/')){fail('Selecione uma imagem válida.');return;}
-    if(selectedFile.size>20*1024*1024){fail('A foto original deve ter no máximo 20 MB.');return;}
-    error.textContent='Otimizando a foto para envio…';
-    setBusy(true);
-    let sourceUrl='';
-    const photo=new Image();
-    const release=()=>{if(sourceUrl){URL.revokeObjectURL(sourceUrl);sourceUrl='';}photo.onload=null;photo.onerror=null;photo.src='';};
-    photo.onerror=()=>{release();fail('A imagem não pôde ser aberta. Tente novamente.');};
-    photo.onload=()=>{
-      let canvas=null;
-      try{
-        const width=photo.naturalWidth||photo.width,height=photo.naturalHeight||photo.height;
-        if(!width||!height)throw new Error('A foto não possui dimensões válidas.');
-        const maxSide=1600,scale=Math.min(1,maxSide/Math.max(width,height));
-        canvas=document.createElement('canvas');
-        canvas.width=Math.max(1,Math.round(width*scale));
-        canvas.height=Math.max(1,Math.round(height*scale));
-        const ctx=canvas.getContext('2d',{alpha:false});
-        if(!ctx)throw new Error('Não foi possível preparar a imagem neste navegador.');
-        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.drawImage(photo,0,0,canvas.width,canvas.height);
-        canvas.toBlob(blob=>{
-          try{
-            if(!blob)throw new Error('Não foi possível compactar a foto.');
-            if(blob.size>3.8*1024*1024)throw new Error('A foto ainda ficou muito grande. Aproxime o ticket e fotografe novamente.');
-            const reader=new FileReader();
-            reader.onerror=()=>fail('Não foi possível preparar a foto compactada.');
-            reader.onload=()=>{
-              const dataUrl=String(reader.result||''),encoded=(dataUrl.split(',')[1]||'');
-              if(!encoded||encoded.length>5300000){fail('A foto excedeu o limite seguro de envio.');return;}
-              form.elements.fotoBase64.value=dataUrl;
-              form.elements.mimeType.value='image/jpeg';
-              form.elements.nomeArquivo.value=(selectedFile.name||'ticket').replace(/\\.[^.]+$/,'')+'.jpg';
-              preview.innerHTML='<img alt="Prévia otimizada do ticket" src="'+dataUrl+'"><span>Foto otimizada · enviando para leitura…</span>';
-              release();
-              if(canvas){canvas.width=1;canvas.height=1;canvas=null;}
-              fileInput.value='';
-              enviarReciboPortal(participacaoId,operacaoId);
-            };
-            reader.readAsDataURL(blob);
-          }catch(e){release();if(canvas){canvas.width=1;canvas.height=1;canvas=null;}fail(e.message||'Falha ao otimizar a foto.');}
-        },'image/jpeg',0.72);
-      }catch(e){release();if(canvas){canvas.width=1;canvas.height=1;canvas=null;}fail(e.message||'Falha ao preparar a foto.');}
+    let bitmap=null,canvas=null,previewUrl='';
+    const release=()=>{
+      if(bitmap&&typeof bitmap.close==='function'){try{bitmap.close();}catch(_){}}
+      bitmap=null;
+      if(canvas){canvas.width=1;canvas.height=1;canvas=null;}
+      if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl='';}
     };
-    sourceUrl=URL.createObjectURL(selectedFile);
-    photo.src=sourceUrl;
+    const fail=message=>{release();error.textContent=message;setBusy(false);if(fileInput)fileInput.value='';};
+    if(!selectedFile.type||!selectedFile.type.toLowerCase().startsWith('image/')){fail('A câmera não retornou uma imagem válida. Tente fotografar novamente.');return;}
+    if(selectedFile.size>25*1024*1024){fail('A foto original ultrapassou 25 MB. Tente fotografar novamente.');return;}
+    error.textContent='Preparando a foto da câmera…';
+    setBusy(true);
+    try{
+      // Decodifica uma única vez; o bitmap é liberado logo após a redução.
+      if(typeof createImageBitmap==='function'){
+        bitmap=await createImageBitmap(selectedFile);
+      }else{
+        bitmap=await new Promise((resolve,reject)=>{
+          const url=URL.createObjectURL(selectedFile),img=new Image();
+          img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};
+          img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('O celular não conseguiu abrir a foto da câmera.'));};
+          img.src=url;
+        });
+      }
+      const width=bitmap.width||bitmap.naturalWidth||0,height=bitmap.height||bitmap.naturalHeight||0;
+      if(!width||!height)throw new Error('A foto retornada pela câmera não possui dimensões válidas.');
+      const maxSide=1600,scale=Math.min(1,maxSide/Math.max(width,height));
+      const outWidth=Math.max(1,Math.round(width*scale)),outHeight=Math.max(1,Math.round(height*scale));
+      canvas=document.createElement('canvas');
+      canvas.width=outWidth;canvas.height=outHeight;
+      const ctx=canvas.getContext('2d',{alpha:false});
+      if(!ctx)throw new Error('Não foi possível preparar a foto neste navegador.');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,outWidth,outHeight);
+      ctx.drawImage(bitmap,0,0,outWidth,outHeight);
+      if(bitmap&&typeof bitmap.close==='function')bitmap.close();
+      bitmap=null;
+      error.textContent='Compactando a foto…';
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.72));
+      if(!blob)throw new Error('Não foi possível compactar a foto. Tente novamente.');
+      if(blob.size>3.8*1024*1024)throw new Error('A foto ficou muito grande mesmo após a compactação. Tente fotografar o ticket mais próximo.');
+      // A prévia usa URL temporária, nunca uma segunda cópia Base64 da foto.
+      previewUrl=URL.createObjectURL(blob);
+      const oldPreviewUrl=preview&&preview.dataset.objectUrl;
+      if(oldPreviewUrl)URL.revokeObjectURL(oldPreviewUrl);
+      if(preview){
+        preview.dataset.objectUrl=previewUrl;
+        preview.innerHTML='<img alt="Prévia do ticket fotografado" src="'+previewUrl+'"><span>Foto capturada · preparando envio automático…</span>';
+      }
+      error.textContent='Enviando a foto para leitura automática…';
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onerror=()=>reject(new Error('Não foi possível preparar a foto para envio.'));
+        reader.onload=()=>resolve(String(reader.result||''));
+        reader.readAsDataURL(blob);
+      });
+      if(!dataUrl||dataUrl.indexOf('data:image/jpeg;base64,')!==0)throw new Error('A foto compactada ficou inválida. Tente novamente.');
+      form.elements.fotoBase64.value=dataUrl;
+      form.elements.mimeType.value='image/jpeg';
+      form.elements.nomeArquivo.value='ticket-'+Date.now()+'.jpg';
+      if(fileInput)fileInput.value='';
+      // Libera canvas e bitmap antes de iniciar a chamada ao Apps Script.
+      if(canvas){canvas.width=1;canvas.height=1;canvas=null;}
+      enviarReciboPortal(participacaoId,operacaoId);
+    }catch(e){
+      fail(e&&e.message?e.message:'Não foi possível processar a foto tirada pela câmera.');
+    }
   }
   function anexarBotaoConfirmacaoTicketPortal(host,reciboId,participacaoId,tipo,needs){
     const action=tipo==='CARREGAMENTO'?'confirmarTicketCarregamentoPortal':'confirmarTicketDescargaPortal';
