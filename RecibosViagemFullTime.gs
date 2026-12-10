@@ -327,6 +327,7 @@ function listarRecibosViagemFullTime(token,operacaoId){
       viagemValidada:meta.viagemValidada||'',
       numeroTicket:String(meta.numeroTicket||''),
       pesoContabilizadoToneladas:meta.pesoContabilizadoToneladas||'',
+      pesoPendenteDescargaToneladas:meta.pesoPendenteDescargaToneladas||'',
       carregamentoVinculadoId:String(meta.carregamentoVinculadoId||'')
     };
   }).reverse();
@@ -574,12 +575,28 @@ function rejeitarReciboViagemFullTime(token,reciboId,motivo){
 }
 function ftTicketRequireHumanReview_(session,ticket){
   exigirAdmin_(session);var meta=ftTicketJsonMeta_(ticket.row,ticket.map);
-  if(meta.conferenciaAdmin!=='REVISADA'||meta.imagemLegivel!==true||meta.dadosConfirmados!==true||!meta.dadosConferidos)throw new Error('A conferência humana ainda não foi salva. Revise os campos e confirme a nitidez da imagem original.');
+  if(!ftTicketReviewGate_(meta))throw new Error('A conferência humana ainda não foi salva. Revise os campos e confirme a nitidez da imagem original.');
   return meta.dadosConferidos;
 }
-function ftTicketValidarPlacaConjunto_(ss,opId,partId,dados){
-  var raw=String(dados.placa_veiculo||'').toUpperCase(),normalized=raw.replace(/[^A-Z0-9]/g,''),found=normalized.match(/[A-Z]{3}[0-9][A-Z0-9][0-9]{2}/g)||[];
+function ftTicketExtractPlates_(value){
+  var normalized=String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,''),found=normalized.match(/[A-Z]{3}[0-9][A-Z0-9][0-9]{2}/g)||[];
   if(!found.length&&normalized.length===7)found=[normalized];
+  return Array.from(new Set(found));
+}
+function ftTicketReviewGate_(meta){
+  return !!meta&&meta.conferenciaAdmin==='REVISADA'&&meta.imagemLegivel===true&&meta.dadosConfirmados===true&&!!meta.dadosConferidos;
+}
+function testarRegrasConferenciaRecibosFullTime(){
+  var same=ftTicketExtractPlates_('ABC1D23').some(function(p){return ftTicketExtractPlates_('ABC1D23').indexOf(p)>=0;});
+  var wrong=ftTicketExtractPlates_('ABC1D23').some(function(p){return ftTicketExtractPlates_('ABC1D20').indexOf(p)>=0;});
+  var mixed=ftTicketExtractPlates_('ABC1D23 / XYZ9A87').some(function(p){return ftTicketExtractPlates_('XYZ9A87').indexOf(p)>=0;});
+  var gateNo=ftTicketReviewGate_({}),gateYes=ftTicketReviewGate_({conferenciaAdmin:'REVISADA',imagemLegivel:true,dadosConfirmados:true,dadosConferidos:{placa_veiculo:'ABC1D23'}});
+  var result={ok:same&&!wrong&&mixed&&!gateNo&&gateYes,testes:5,placaIgual:same,placaFinalDiferenteBloqueada:!wrong,placaEmConjuntoCombinado:mixed,bloqueiaSemRevisao:!gateNo,liberaSomenteComRevisao:gateYes};
+  Logger.log('FT_TESTE_REGRAS_CONFERENCIA '+JSON.stringify(result));return result;
+}
+
+function ftTicketValidarPlacaConjunto_(ss,opId,partId,dados){
+  var raw=String(dados.placa_veiculo||'').toUpperCase(),found=ftTicketExtractPlates_(raw);
   if(!found.length)throw new Error('A placa não pôde ser validada. Confira a placa no documento.');
   var parts=ss.getSheetByName('PARTICIPACAO_OPERACOES'),sets=ss.getSheetByName('CONJUNTOS'),horses=ss.getSheetByName('CAVALOS'),trailers=ss.getSheetByName('CARRETAS');
   if(!parts||!sets||!horses||!trailers)return {validado:false,semCadastro:true};
@@ -684,13 +701,7 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     var unloadPlateText=String(freshMeta.dadosConferidos.placa_veiculo||'').toUpperCase();
     // A IA pode retornar somente o cavalo no carregamento e cavalo + carreta na descarga.
     // Compara placas individualmente; não compara a concatenação dos textos completos.
-    var extractPlates=function(value){
-      var normalized=String(value||'').replace(/[^A-Z0-9]/g,'');
-      var found=normalized.match(/[A-Z]{3}[0-9][A-Z0-9][0-9]{2}/g)||[];
-      if(!found.length&&normalized.length===7)found=[normalized];
-      return Array.from(new Set(found));
-    };
-    var loadPlates=extractPlates(loadPlateText),unloadPlates=extractPlates(unloadPlateText);
+    var loadPlates=ftTicketExtractPlates_(loadPlateText),unloadPlates=ftTicketExtractPlates_(unloadPlateText);
     if(loadPlates.length&&unloadPlates.length&&!loadPlates.some(function(plate){return unloadPlates.indexOf(plate)>=0;})){
       throw new Error('A placa do ticket de descarga não corresponde ao carregamento pendente. Confira o documento antes de validar a viagem.');
     }
