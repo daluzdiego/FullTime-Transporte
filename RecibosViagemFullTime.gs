@@ -714,7 +714,7 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     var mm=ftMvpMap_(moveSh),pm=ftMvpMap_(parts),om=ftMvpMap_(ops);
     var moveRequired=['ID','VIAGEM_CONCLUIDA','QUANTIDADE_VIAGENS','OBSERVACOES'];
     var partRequired=['ID','OPERACAO_ID','VIAGENS_CONCLUIDAS','TONELADAS_MOVIMENTADAS'];
-    var opRequired=['ID','VIAGENS_REALIZADAS','SALDO_TONELADAS'];
+    var opRequired=['ID','VIAGENS_REALIZADAS','SALDO_TONELADAS','VOLUME_TOTAL_TONELADAS'];
     moveRequired.forEach(function(k){if(ftMvpCol_(mm,k)===undefined)throw new Error('Coluna obrigatória ausente em MOVIMENTACOES_OPERACAO: '+k);});
     partRequired.forEach(function(k){if(ftMvpCol_(pm,k)===undefined)throw new Error('Coluna obrigatória ausente em PARTICIPACAO_OPERACOES: '+k);});
     opRequired.forEach(function(k){if(ftMvpCol_(om,k)===undefined)throw new Error('Coluna obrigatória ausente em OPERACOES: '+k);});
@@ -735,28 +735,42 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     ftTicketValidarPlacaConjunto_(ss,opId,partId,freshMeta.dadosConferidos);
     var loadTons=Number(load.meta.pesoPendenteDescargaToneladas||load.meta.pesoContabilizadoToneladas||0);
     if(!(loadTons>0&&isFinite(loadTons)))throw new Error('O peso do carregamento vinculado não está válido. Nada foi contabilizado.');
-    var applyLoadWeight=String(load.meta.contabilizacaoPeso||'')==='PENDENTE_DESCARGA';
-    var balanceResult=null;
-    if(applyLoadWeight){
-      var destSh=ss.getSheetByName('DESTINOS_OPERACAO');
-      if(!destSh)throw new Error('Guia DESTINOS_OPERACAO não encontrada.');
-      var dm=ftMvpMap_(destSh);
-      ['ID','OPERACAO_ID','VOLUME_ENTREGUE_TONELADAS','VOLUME_PREVISTO_TONELADAS','SALDO_TONELADAS','STATUS'].forEach(function(k){if(ftMvpCol_(dm,k)===undefined)throw new Error('Coluna obrigatória ausente em DESTINOS_OPERACAO: '+k);});
-      var destination=ftMvpReadRows_(destSh).find(function(x){return String(x.values[ftMvpCol_(dm,'ID')])===destId&&String(x.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
-      if(!destination)throw new Error('Destino do carregamento não encontrado. Nenhum peso foi contabilizado.');
-      var opBalance=ftMvpNum_(op.values[ftMvpCol_(om,'SALDO_TONELADAS')]);
-      var delivered=ftMvpNum_(destination.values[ftMvpCol_(dm,'VOLUME_ENTREGUE_TONELADAS')])+loadTons;
-      var planned=ftMvpNum_(destination.values[ftMvpCol_(dm,'VOLUME_PREVISTO_TONELADAS')]);
-      var nextBalance=Math.max(0,opBalance-loadTons);
-      var nextPartWeight=ftMvpNum_(part.values[ftMvpCol_(pm,'TONELADAS_MOVIMENTADAS')])+loadTons;
-      balanceResult={saldo:nextBalance,entregue:delivered,excedente:Math.max(0,loadTons-opBalance)};
-      ops.getRange(op.row,ftMvpCol_(om,'SALDO_TONELADAS')+1).setValue(nextBalance);
-      destSh.getRange(destination.row,ftMvpCol_(dm,'VOLUME_ENTREGUE_TONELADAS')+1).setValue(delivered);
-      destSh.getRange(destination.row,ftMvpCol_(dm,'SALDO_TONELADAS')+1).setValue(Math.max(0,planned-delivered));
-      destSh.getRange(destination.row,ftMvpCol_(dm,'STATUS')+1).setValue(delivered>planned+0.000001?'EXCEDENTE':(delivered>=planned-0.000001?'CONCLUIDO':'PARCIAL'));
-      parts.getRange(part.row,ftMvpCol_(pm,'TONELADAS_MOVIMENTADAS')+1).setValue(nextPartWeight);
-      load.meta.contabilizacaoPeso='CONFIRMADA';load.meta.pesoContabilizadoToneladas=loadTons;load.meta.contabilizadoEm=nowIso;
-    }
+    var destSh=ss.getSheetByName('DESTINOS_OPERACAO');
+    if(!destSh)throw new Error('Guia DESTINOS_OPERACAO não encontrada.');
+    var dm=ftMvpMap_(destSh);
+    ['ID','OPERACAO_ID','VOLUME_ENTREGUE_TONELADAS','VOLUME_PREVISTO_TONELADAS','SALDO_TONELADAS','STATUS'].forEach(function(k){if(ftMvpCol_(dm,k)===undefined)throw new Error('Coluna obrigatória ausente em DESTINOS_OPERACAO: '+k);});
+    var destination=ftMvpReadRows_(destSh).find(function(x){return String(x.values[ftMvpCol_(dm,'ID')])===destId&&String(x.values[ftMvpCol_(dm,'OPERACAO_ID')])===opId;});
+    if(!destination)throw new Error('Destino do carregamento não encontrado. Nenhum peso foi contabilizado.');
+    // Recalcula os saldos a partir de viagens concluídas, corrigindo também saldos legados
+    // que tenham sido abatidos no carregamento ou duplicados por movimentações antigas.
+    var ticketSh=ftTicketSheet_(),ticketMap=ftTicketMap_(ticketSh),ticketRows=ticketSh.getLastRow()>1?ticketSh.getRange(2,1,ticketSh.getLastRow()-1,ticketSh.getLastColumn()).getValues():[];
+    var ticketById={};ticketRows.forEach(function(tr){ticketById[String(tr[ticketMap.ID]||'')]=ftTicketJsonMeta_(tr,ticketMap);});
+    var completedIds=new Set();
+    ticketRows.forEach(function(tr){
+      if(String(tr[ticketMap.OPERACAO_ID]||'')!==opId||String(tr[ticketMap.TIPO_RECIBO]||'').toUpperCase()!=='DESCARGA')return;
+      var um=ftTicketJsonMeta_(tr,ticketMap),loadId=String(um.carregamentoVinculadoId||'');
+      if(um.viagemValidada==='SIM'&&loadId&&ticketById[loadId]&&ticketById[loadId].movimentacaoId)completedIds.add(String(ticketById[loadId].movimentacaoId));
+    });
+    var currentMovementId=String(load.meta.movimentacaoId||'');
+    if(!currentMovementId)throw new Error('A movimentação vinculada ao carregamento não possui ID.');
+    completedIds.add(currentMovementId);
+    var priorCompleted=ftMvpReadRows_(moveSh).filter(function(x){
+      var id=String(x.values[ftMvpCol_(mm,'ID')]||'');
+      return id!==currentMovementId&&(completedIds.size>1?completedIds.has(id):String(x.values[ftMvpCol_(mm,'VIAGEM_CONCLUIDA')]||'').toUpperCase()==='SIM');
+    });
+    var priorTotal=priorCompleted.reduce(function(n,x){return n+ftMvpNum_(x.values[ftMvpCol_(mm,'TONELADAS')]);},0);
+    var priorDestination=priorCompleted.filter(function(x){return String(x.values[ftMvpCol_(mm,'ID_DESTINO')]||'')===destId;}).reduce(function(n,x){return n+ftMvpNum_(x.values[ftMvpCol_(mm,'TONELADAS')]);},0);
+    var priorParticipation=priorCompleted.filter(function(x){return String(x.values[ftMvpCol_(mm,'PARTICIPACAO_ID')]||'')===partId;}).reduce(function(n,x){return n+ftMvpNum_(x.values[ftMvpCol_(mm,'TONELADAS')]);},0);
+    var totalPlanned=ftMvpNum_(op.values[ftMvpCol_(om,'VOLUME_TOTAL_TONELADAS')]);
+    var delivered=priorDestination+loadTons,planned=ftMvpNum_(destination.values[ftMvpCol_(dm,'VOLUME_PREVISTO_TONELADAS')]);
+    var nextBalance=Math.max(0,totalPlanned-priorTotal-loadTons),nextPartWeight=priorParticipation+loadTons;
+    balanceResult={saldo:nextBalance,entregue:delivered,excedente:Math.max(0,priorTotal+loadTons-totalPlanned)};
+    ops.getRange(op.row,ftMvpCol_(om,'SALDO_TONELADAS')+1).setValue(nextBalance);
+    destSh.getRange(destination.row,ftMvpCol_(dm,'VOLUME_ENTREGUE_TONELADAS')+1).setValue(delivered);
+    destSh.getRange(destination.row,ftMvpCol_(dm,'SALDO_TONELADAS')+1).setValue(Math.max(0,planned-delivered));
+    destSh.getRange(destination.row,ftMvpCol_(dm,'STATUS')+1).setValue(delivered>planned+0.000001?'EXCEDENTE':(delivered>=planned-0.000001?'CONCLUIDO':'PARCIAL'));
+    parts.getRange(part.row,ftMvpCol_(pm,'TONELADAS_MOVIMENTADAS')+1).setValue(nextPartWeight);
+    load.meta.contabilizacaoPeso='CONFIRMADA';load.meta.pesoContabilizadoToneladas=loadTons;load.meta.contabilizadoEm=nowIso;
     ftTicketValidarPlacaConjunto_(ss,opId,partId,freshMeta.dadosConferidos);
     var loadTons=Number(load.meta.pesoPendenteDescargaToneladas||load.meta.pesoContabilizadoToneladas||0);
     if(!(loadTons>0&&isFinite(loadTons)))throw new Error('O peso do carregamento vinculado não está válido. Nada foi contabilizado.');
