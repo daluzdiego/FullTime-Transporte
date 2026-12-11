@@ -146,7 +146,7 @@ function ftRegistrarReciboViagemCore_(token,data){
 function analisarReciboPortalMotoristaV2(token,reciboId){
   var session=obterSessao_(token);
   var ticket=ftTicketOwnedRow_(session,reciboId);
-  var sh=ticket.sheet,map=ticket.map,row=ticket.row,rn=ticket.rowNumber;
+  var row=ticket.row,map=ticket.map;
   var currentMeta=ftTicketJsonMeta_(row,map);
   if(currentMeta.iaDados&&String(row[map.STATUS]||'')==='AGUARDANDO_CONFERENCIA'){
     return {ok:true,id:reciboId,tipoRecibo:String(row[map.TIPO_RECIBO]||''),analiseIA:{status:'ANALISADO',dados:currentMeta.iaDados,mensagem:'Leitura já concluída.'}};
@@ -166,7 +166,7 @@ function analisarReciboPortalMotoristaV2(token,reciboId){
     freshMeta.analiseIniciadaEm=new Date().toISOString();
     ftTicketSaveMeta_(fresh.sheet,fresh.rowNumber,fresh.map,freshMeta);
     fresh.sheet.getRange(fresh.rowNumber,fresh.map.STATUS+1).setValue('ANALISANDO_IA');
-    row=fresh.row;map=fresh.map;sh=fresh.sheet;rn=fresh.rowNumber;
+    row=fresh.row;map=fresh.map;
   }finally{
     lock.releaseLock();
   }
@@ -181,6 +181,7 @@ function analisarReciboPortalMotoristaV2(token,reciboId){
     ai={status:'ERRO',mensagem:'A foto foi salva, mas a leitura automática falhou: '+String(error&&error.message||error)};
   }
 
+  var autoConfirmar=false,operacaoId='';
   lock.waitLock(10000);
   try{
     var latest=ftTicketOwnedRow_(session,reciboId),latestMeta=ftTicketJsonMeta_(latest.row,latest.map);
@@ -193,24 +194,47 @@ function analisarReciboPortalMotoristaV2(token,reciboId){
     latestMeta.analiseConcluidaEm=new Date().toISOString();
     latest.sheet.getRange(latest.rowNumber,latest.map.STATUS+1).setValue(ai.status==='ANALISADO'?'AGUARDANDO_CONFERENCIA':'AGUARDANDO_ANALISE_IA');
     if(ai.status==='ANALISADO'&&ftTicketAutoReviewCandidate_(ai.dados,String(latest.row[latest.map.TIPO_RECIBO]||''))){
-      latestMeta.conferenciaAdmin='REVISADA_AUTOMATICAMENTE';latestMeta.imagemLegivel=true;latestMeta.dadosConfirmados=true;latestMeta.dadosConferidos=JSON.parse(JSON.stringify(ai.dados));latestMeta.revisaoManual=false;latestMeta.validacaoAutomatica=true;latestMeta.validacaoAutomaticaEm=new Date().toISOString();latestMeta.validacaoAutomaticaRegras=['TIPO_DOCUMENTO','CONFIANCA_IA','CAMPOS_ESSENCIAIS','PESO_INTERNO_COHERENTE'];
-      ftTicketSaveMeta_(latest.sheet,latest.rowNumber,latest.map,latestMeta);
-      try{
-        var autoResult=String(latest.row[latest.map.TIPO_RECIBO]||'').toUpperCase()==='CARREGAMENTO'?confirmarTicketCarregamentoFullTime(token,reciboId):confirmarTicketDescargaFullTime(token,reciboId);
-        ai.autoConfirmacao=autoResult;
-      }catch(autoError){
-        latestMeta=ftTicketJsonMeta_(latest.sheet.getRange(latest.rowNumber,1,1,latest.sheet.getLastColumn()).getValues()[0],latest.map);
-        latestMeta.validacaoAutomatica=false;latestMeta.validacaoAutomaticaPendente=true;latestMeta.motivoRevisaoAutomatica=String(autoError&&autoError.message||autoError);ftTicketSaveMeta_(latest.sheet,latest.rowNumber,latest.map,latestMeta);
-        ai.autoConfirmacao={ok:false,revisaoAdministrativa:true,mensagem:latestMeta.motivoRevisaoAutomatica};
-      }
+      latestMeta.conferenciaAdmin='REVISADA_AUTOMATICAMENTE';
+      latestMeta.imagemLegivel=true;
+      latestMeta.dadosConfirmados=true;
+      latestMeta.dadosConferidos=JSON.parse(JSON.stringify(ai.dados));
+      latestMeta.revisaoManual=false;
+      latestMeta.validacaoAutomatica=true;
+      latestMeta.validacaoAutomaticaEm=new Date().toISOString();
+      latestMeta.validacaoAutomaticaRegras=['TIPO_DOCUMENTO','CONFIANCA_IA','CAMPOS_ESSENCIAIS','PESO_INTERNO_COHERENTE'];
+      autoConfirmar=true;
+      operacaoId=String(latest.row[latest.map.OPERACAO_ID]||'');
     }
+    ftTicketSaveMeta_(latest.sheet,latest.rowNumber,latest.map,latestMeta);
     if(typeof auditar_==='function')auditar_(session,'RECIBO_VIAGEM_ANALISADO','OPERACAO',String(latest.row[latest.map.OPERACAO_ID]||''),'Comprovante '+reciboId+'; IA='+ai.status+'; tipo identificado='+String((ai.dados||{}).tipo_documento||''));
-    return {ok:true,id:reciboId,tipoRecibo:String(latest.row[latest.map.TIPO_RECIBO]||''),analiseIA:ai};
   }finally{
     lock.releaseLock();
   }
-}
 
+  // A confirmação adquire seu próprio ScriptLock. Nunca chamar dentro do lock da análise.
+  if(autoConfirmar){
+    try{
+      var type=String(row[map.TIPO_RECIBO]||'').toUpperCase();
+      var autoResult=type==='CARREGAMENTO'?confirmarTicketCarregamentoFullTime(token,reciboId):confirmarTicketDescargaFullTime(token,reciboId);
+      ai.autoConfirmacao=autoResult;
+    }catch(autoError){
+      var failureLock=LockService.getScriptLock();
+      failureLock.waitLock(10000);
+      try{
+        var failedTicket=ftTicketOwnedRow_(session,reciboId);
+        var failedMeta=ftTicketJsonMeta_(failedTicket.row,failedTicket.map);
+        failedMeta.validacaoAutomatica=false;
+        failedMeta.validacaoAutomaticaPendente=true;
+        failedMeta.motivoRevisaoAutomatica=String(autoError&&autoError.message||autoError);
+        ftTicketSaveMeta_(failedTicket.sheet,failedTicket.rowNumber,failedTicket.map,failedMeta);
+        ai.autoConfirmacao={ok:false,revisaoAdministrativa:true,mensagem:failedMeta.motivoRevisaoAutomatica};
+      }finally{
+        failureLock.releaseLock();
+      }
+    }
+  }
+  return {ok:true,id:reciboId,tipoRecibo:String(row[map.TIPO_RECIBO]||''),analiseIA:ai};
+}
 /** Corrige o tipo selecionado somente após leitura da IA e antes de qualquer contabilização. */
 function corrigirTipoReciboViagemFullTime(token,reciboId,tipoCorrigido){
   var session=obterSessao_(token);exigirAdmin_(session);var tipo=String(tipoCorrigido||'').trim().toUpperCase();
@@ -769,7 +793,7 @@ function confirmarTicketDescargaFullTime(token,reciboId){
     if(freshMeta.viagemValidada==='SIM')return {ok:true,jaValidada:true,message:'Viagem já validada.'};
     if(String(fresh.row[fresh.map.TIPO_RECIBO]||'').toUpperCase()!=='DESCARGA'||String(fresh.row[fresh.map.STATUS]||'')!=='AGUARDANDO_CONFERENCIA')throw new Error('O ticket de descarga não está mais aguardando conferência.');
     if(String(fresh.row[fresh.map.OPERACAO_ID]||'')!==opId||String(fresh.row[fresh.map.PARTICIPACAO_ID]||'')!==partId||String(fresh.row[fresh.map.DESTINO_ID]||'')!==destId)throw new Error('O vínculo da descarga foi alterado durante a conferência. Reabra o comprovante.');
-    if(!freshMeta.dadosConferidos||freshMeta.conferenciaAdmin!=='REVISADA'||freshMeta.imagemLegivel!==true||freshMeta.dadosConfirmados!==true||String((freshMeta.dadosConferidos||{}).tipo_documento||'').toUpperCase()!=='DESCARGA')throw new Error('Os dados de conferência do ticket foram alterados. Reabra a conferência.');
+    if(!freshMeta.dadosConferidos||['REVISADA','REVISADA_AUTOMATICAMENTE'].indexOf(freshMeta.conferenciaAdmin)<0||freshMeta.imagemLegivel!==true||freshMeta.dadosConfirmados!==true||String((freshMeta.dadosConferidos||{}).tipo_documento||'').toUpperCase()!=='DESCARGA')throw new Error('Os dados de conferência do ticket foram alterados. Reabra a conferência.');
     if((freshMeta.iaDados.precisa_complemento===true||Number(freshMeta.iaDados.confianca_geral||0)<0.8)&&freshMeta.complementoConfirmado!==true)throw new Error('A leitura possui campos duvidosos. Salve o complemento e confira o ticket antes de confirmar.');
     var freshNumber=ftTicketNumber_(freshMeta.dadosConferidos);
     if(freshNumber!==number)throw new Error('O número do ticket foi alterado durante a conferência. Reabra o comprovante.');
