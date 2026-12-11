@@ -849,12 +849,6 @@
       if(preview)preview.innerHTML='<span>Foto recebida · a IA está lendo o comprovante…</span>';
       google.script.run.withSuccessHandler(result=>{
         renderAnaliseReciboPortal(result,participacaoId,tipoSelecionado);
-        // Após a confirmação da foto pela câmera e a leitura da IA, fecha o formulário
-        // de captura para permitir que o portal recarregue a lista com o recibo atualizado.
-        const receiptPanel=document.getElementById('portal-receipt-'+participacaoId);
-        if(receiptPanel)receiptPanel.classList.remove('is-open','is-loading');
-        toast('Recibo recebido. Atualizando o portal…');
-        atualizarPortalMotorista(true);
       }).withFailureHandler(e=>{
         error.textContent=e.message||'A foto foi salva, mas a leitura automática falhou. Atualize o portal para tentar novamente.';
         form.querySelectorAll('button').forEach(b=>b.disabled=false);
